@@ -1,0 +1,31 @@
+/* Pointer events pass through so pointing keeps working underneath. */
+.explainCard {
+  position: absolute;
+  z-index: 4;
+  max-width: 380px;
+  background: rgba(22, 23, 27, 0.96);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.45;
+  pointer-events: none;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.explainCard .cardHead {
+  font-weight: 700;
+  color: var(--highlight);
+  margin-bottom: 6px;
+}
+
+.explainCard .cardText {
+  color: var(--text);
+}
+
+.explainCard .cardNote {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--text-faint);
+}

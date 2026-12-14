@@ -27,6 +27,7 @@ export class VideoOverlay {
   /** Size of the content being fitted: the camera or the demo image. */
   private contentW = 0;
   private contentH = 0;
+  private readonly observer: ResizeObserver;
 
   constructor(stage: HTMLElement, frame: HTMLElement, video: HTMLVideoElement, canvas: HTMLCanvasElement) {
     this.stage = stage;
@@ -36,7 +37,13 @@ export class VideoOverlay {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is unavailable in this browser.');
     this.ctx = ctx;
-    new ResizeObserver(() => this.sync()).observe(this.stage);
+    this.observer = new ResizeObserver(() => this.sync());
+    this.observer.observe(this.stage);
+  }
+
+  /** Stop observing the stage — called when the controller detaches. */
+  dispose(): void {
+    this.observer.disconnect();
   }
 
   /** Re-read the video's delivered resolution and re-fit the frame. */
