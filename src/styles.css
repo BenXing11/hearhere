@@ -1,0 +1,190 @@
+/* Plain, clean, readable on purpose — the design pass comes later. */
+[hidden] {
+  display: none !important; /* .errorBanner's display: flex would win otherwise */
+}
+
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #16171b;
+  color: #f0f1f3;
+}
+
+#app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 16px 20px 0;
+}
+
+.topbar h1 {
+  font-size: 22px;
+  margin: 0;
+  letter-spacing: 0.2px;
+}
+
+.tag {
+  font-size: 14px;
+  color: #9aa0aa;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px 20px;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  color: #c8ccd4;
+}
+
+.field select {
+  background: #23252b;
+  color: #f0f1f3;
+  border: 1px solid #3a3d46;
+  border-radius: 6px;
+  padding: 9px 10px;
+  font: inherit;
+  max-width: 320px;
+}
+
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: #2563eb;
+}
+
+button {
+  background: #2563eb;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 10px 18px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #3a3d46;
+  color: #8b909a;
+  cursor: default;
+}
+
+button kbd {
+  font-family: inherit;
+  font-weight: 400;
+  opacity: 0.85;
+  font-size: 13px;
+}
+
+.status {
+  font-size: 16px;
+  color: #c8ccd4;
+}
+
+.resolution {
+  font-size: 16px;
+  color: #8f95a0;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 20px 10px;
+  padding: 12px 16px;
+  background: #3b1d1f;
+  border: 1px solid #7f2b2e;
+  border-radius: 6px;
+  font-size: 16px;
+  color: #f3c2c4;
+}
+
+.errorBanner button {
+  background: #7f2b2e;
+  flex: none;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px 20px;
+  /* the frame div is letterbox-fitted inside this box */
+}
+
+.frame {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: contain; /* never distort; exact fit comes from the frame's aspect ratio */
+}
+
+.frame canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.debugPanel {
+  padding: 14px 20px 20px;
+  border-top: 1px solid #2a2c33;
+  font-size: 16px;
+  color: #c8ccd4;
+}
+
+.debugPanel .field {
+  margin-bottom: 8px;
+}
+
+.debugStats {
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.debugPanel canvas {
+  display: block;
+  border: 1px solid #3a3d46;
+  border-radius: 4px;
+}
