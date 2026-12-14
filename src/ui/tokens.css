@@ -1,0 +1,22 @@
+/* Design tokens for the shell. Placeholder values — the visual design
+   pass replaces these; components must use the variables, not literals.
+   Current values keep the pre-React look exactly. */
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --bg: #16171b;
+  --text: #f0f1f3;
+  --text-muted: #c8ccd4;
+  --text-faint: #9aa0aa;
+  --accent: #2563eb;
+  --accent-disabled-bg: #3a3d46;
+  --accent-disabled-text: #8b909a;
+  --surface: #23252b;
+  --border: #3a3d46;
+  --border-soft: #2a2c33;
+  --highlight: #ffe14d;
+  --error-bg: #3b1d1f;
+  --error-border: #7f2b2e;
+  --error-text: #f3c2c4;
+}
