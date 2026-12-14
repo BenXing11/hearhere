@@ -1,6 +1,7 @@
 import './styles.css';
 import { config } from './core/config';
 import { describeCameraError, listCameras, openCamera } from './core/camera';
+import { requestExplain } from './core/explain';
 import { initOcr, scanFrame } from './core/ocr';
 import {
   advancePointing,
@@ -8,11 +9,19 @@ import {
   type PointingParams,
   type PointingState,
 } from './core/pointing';
-import { initSpeech, speakWord, unlockSpeech } from './core/speech';
+import { hasVoiceFor, initSpeech, speakExplanation, speakWord, unlockSpeech } from './core/speech';
 import { createStore } from './core/state';
-import type { AppState, FingertipSample, PointingFrame } from './core/types';
-import { handVisible, initTracking, startTrackingLoop, trackingDelegate } from './core/tracking';
+import type { AppState, FingertipSample, PointingFrame, WordRecord } from './core/types';
+import {
+  handVisible,
+  initTracking,
+  startTrackingLoop,
+  trackingDelegate,
+  type TrackingLoop,
+} from './core/tracking';
+import { languages } from '../shared/languages.mjs';
 import { createUi } from './ui/ui';
+import { ExplainCard, type CardPlace } from './ui/card';
 import { VideoOverlay } from './ui/overlay';
 
 const app = document.getElementById('app');
@@ -21,9 +30,18 @@ if (!app) throw new Error('#app is missing from index.html');
 const ui = createUi(app);
 const store = createStore();
 const overlay = new VideoOverlay(ui.stage, ui.frame, ui.video, ui.overlayCanvas);
+const card = new ExplainCard(ui.frame);
+
+/** Demo mode is the default (the deployed site never asks for a
+ *  camera); anyone who switches to their camera stays switched. */
+type Mode = 'demo' | 'camera';
+let mode: Mode = localStorage.getItem('hearhere.mode') === 'camera' ? 'camera' : 'demo';
+let language: string = localStorage.getItem('hearhere.lang') ?? languages[0].id;
+if (!languages.some((l) => l.id === language)) language = languages[0].id;
 
 let currentStream: MediaStream | null = null;
 let requestedDeviceId: string | undefined;
+let trackingLoop: TrackingLoop | null = null;
 
 store.subscribe((snap) => {
   ui.render(snap);
@@ -41,25 +59,38 @@ const pointingParams: PointingParams = {
   belowToleranceHeights: config.pointing.belowToleranceHeights,
   hysteresisMarginHeights: config.pointing.hysteresisMarginHeights,
   displaySmoothing: config.pointing.displaySmoothing,
+  stillMs: config.pointing.stillMs,
+  stillRadiusHeights: config.pointing.stillRadiusHeights,
 };
 
 let pointing: PointingState = createPointingState();
 let lastFrame: PointingFrame | null = null;
 let speechActive = false;
-let mouseMode = false;
+let mouseMode = false; // debug checkbox, camera mode only
 let trackingFps = 0;
 
-/** Feed one raw fingertip sample (hand or debug mouse) through pointing. */
+/** The current definition request; anything else makes it stale. */
+let defineToken = 0;
+let explaining = false;
+
+function frameWidth(): number {
+  return mode === 'demo' ? ui.demoPage.naturalWidth : ui.video.videoWidth;
+}
+
+/** Feed one raw fingertip sample (hand or demo/debug mouse) through pointing. */
 function feedPointing(sample: FingertipSample): void {
   const snap = store.get();
-  const running: AppState[] = ['ready', 'hovering', 'committing', 'speaking'];
+  const running: AppState[] = ['ready', 'hovering', 'committing', 'speaking', 'defining'];
   if (!running.includes(snap.state)) return; // no stable word set to point at
-  const outcome = advancePointing(pointing, sample, snap.words, ui.video.videoWidth, pointingParams);
+  const prevActive = pointing.activeIndex;
+  const outcome = advancePointing(pointing, sample, snap.words, frameWidth(), pointingParams);
   pointing = outcome.state;
   lastFrame = outcome.frame;
   overlay.renderPointing(outcome.frame, debugLine(outcome.frame));
+  if (outcome.state.activeIndex !== prevActive) cancelDefine(); // the word changed
   for (const ev of outcome.events) {
     if (ev.type === 'commit') onCommit(ev.index);
+    else if (ev.type === 'define') void onDefine(ev.index);
   }
   syncPointingLabel();
 }
@@ -73,7 +104,7 @@ function debugLine(frame: PointingFrame): string {
   ];
   const delegate = trackingDelegate();
   if (delegate) parts.push(delegate);
-  if (mouseMode) parts.push('mouse');
+  if (mouseMode || mode === 'demo') parts.push('mouse');
   return parts.join(' · ');
 }
 
@@ -92,25 +123,111 @@ function onCommit(index: number): void {
   });
 }
 
+/* Definition / translation ------------------------------------------------ */
+
+function languageOf(id: string) {
+  return languages.find((l) => l.id === id) ?? null;
+}
+
+/** Where the card may sit, relative to the word's line, in CSS px. */
+function cardPlace(word: WordRecord): CardPlace {
+  const frameRect = ui.frame.getBoundingClientRect();
+  const lt = overlay.mapCameraToFrame(word.box.x, word.box.y);
+  const rb = overlay.mapCameraToFrame(word.box.x + word.box.w, word.box.y + word.box.h);
+  return {
+    frameW: frameRect.width,
+    frameH: frameRect.height,
+    lineTop: lt.y,
+    lineBottom: rb.y,
+    lineLeft: lt.x,
+  };
+}
+
+async function onDefine(index: number): Promise<void> {
+  const snap = store.get();
+  const word = snap.words[index];
+  const lang = languageOf(language);
+  if (!word || !lang) return;
+  const token = ++defineToken;
+  explaining = true;
+  syncPointingLabel();
+  card.show(
+    { phase: 'loading', word: word.text, languageLabel: lang.label, text: '', code: '', spoken: false },
+    cardPlace(word),
+  );
+
+  const outcome = await requestExplain(word.text, word.lineText, lang.id);
+  if (token !== defineToken) return; // the hand left, the word changed or a scan reset
+
+  explaining = false;
+  if (outcome.status !== 'ok') {
+    card.show(
+      {
+        phase: outcome.status,
+        word: word.text,
+        languageLabel: lang.label,
+        text: '',
+        code: outcome.message,
+        spoken: false,
+      },
+      cardPlace(word),
+    );
+    syncPointingLabel();
+    return;
+  }
+
+  const spoken = hasVoiceFor(lang.speechLang);
+  card.show(
+    { phase: 'ok', word: word.text, languageLabel: lang.label, text: outcome.text, code: '', spoken },
+    cardPlace(word),
+  );
+  if (spoken) {
+    speakExplanation(outcome.text, lang.speechLang, {
+      onStart: () => {
+        speechActive = true;
+        syncPointingLabel();
+      },
+      onEnd: () => {
+        speechActive = false;
+        syncPointingLabel();
+      },
+    });
+  }
+  syncPointingLabel();
+}
+
+/** Cancel the pending definition: hand left, word changed, new scan or mode. */
+function cancelDefine(): void {
+  defineToken += 1; // any in-flight response becomes stale
+  card.hide();
+  if (explaining) {
+    explaining = false;
+    syncPointingLabel();
+  }
+}
+
 /** Keep the store's state label in step with pointing and speech. */
 function syncPointingLabel(): void {
   const snap = store.get();
-  const family: AppState[] = ['ready', 'hovering', 'committing', 'speaking'];
+  const family: AppState[] = ['ready', 'hovering', 'committing', 'speaking', 'defining'];
   if (!family.includes(snap.state)) return; // camera boot, scanning and errors own the state
   let label: AppState = 'ready';
   if (speechActive) {
     label = 'speaking';
+  } else if (explaining) {
+    label = 'defining';
   } else if (lastFrame && lastFrame.activeIndex !== null) {
     label = lastFrame.dwellProgress > 0 ? 'committing' : 'hovering';
   }
   if (label !== snap.state) store.set({ state: label });
 }
 
-/* Camera ------------------------------------------------------------------ */
+/* Camera and demo page ----------------------------------------------------- */
 
 async function startCamera(deviceId?: string): Promise<void> {
   requestedDeviceId = deviceId;
   pointing = createPointingState();
+  cancelDefine();
   store.set({
     state: 'idle',
     error: null,
@@ -118,6 +235,7 @@ async function startCamera(deviceId?: string): Promise<void> {
     words: [],
     scan: null,
     processedFrame: null,
+    demo: false,
   });
   try {
     const cam = await openCamera(deviceId);
@@ -125,6 +243,7 @@ async function startCamera(deviceId?: string): Promise<void> {
     currentStream?.getTracks().forEach((t) => t.stop());
     currentStream = cam.stream;
     ui.video.srcObject = cam.stream;
+    overlay.useVideo();
     void ui.video.play().catch(() => undefined);
     store.set({
       state: 'live',
@@ -152,14 +271,61 @@ async function refreshDevices(): Promise<void> {
   }
 }
 
+/** Demo mode: the bundled sample page, the mouse as the fingertip. */
+function startDemo(): void {
+  mode = 'demo';
+  localStorage.setItem('hearhere.mode', mode);
+  pointing = createPointingState();
+  cancelDefine();
+  stopTrackingLoop();
+  currentStream?.getTracks().forEach((t) => t.stop());
+  currentStream = null;
+  ui.video.srcObject = null;
+  ui.demoPage.src = '/demo/sample-page.png';
+  fitDemoImage();
+  store.set({
+    state: 'live',
+    demo: true,
+    error: null,
+    camera: null,
+    words: [],
+    scan: null,
+    processedFrame: null,
+  });
+}
+
+/** Fit the overlay to the demo image once it has real dimensions. */
+function fitDemoImage(): void {
+  const img = ui.demoPage;
+  if (img.complete && img.naturalWidth) {
+    overlay.syncFromImage(img.naturalWidth, img.naturalHeight);
+    return;
+  }
+  img.addEventListener(
+    'load',
+    () => overlay.syncFromImage(img.naturalWidth, img.naturalHeight),
+    { once: true },
+  );
+}
+
+function switchMode(): void {
+  if (mode === 'demo') {
+    mode = 'camera';
+    localStorage.setItem('hearhere.mode', mode);
+    void startCamera(requestedDeviceId);
+  } else {
+    startDemo();
+  }
+}
+
 /* Scan -------------------------------------------------------------------- */
 
 async function scan(): Promise<void> {
   const snap = store.get();
-  const armed: AppState[] = ['live', 'ready', 'hovering', 'committing', 'speaking'];
+  const armed: AppState[] = ['live', 'ready', 'hovering', 'committing', 'speaking', 'defining'];
   if (!armed.includes(snap.state)) return;
   unlockSpeech(); // the first Scan gesture also unlocks speechSynthesis
-  if (handVisible(config.tracking.presenceHoldMs)) {
+  if (!snap.demo && handVisible(config.tracking.presenceHoldMs)) {
     store.set({ error: 'A hand is in view — move it out of the camera, then press Scan.' });
     return;
   }
@@ -167,8 +333,9 @@ async function scan(): Promise<void> {
   try {
     await initOcr((progress) => store.set({ ocrProgress: progress }));
     store.set({ ocrProgress: null });
-    const outcome = await scanFrame(ui.video);
+    const outcome = await scanFrame(mode === 'demo' ? ui.demoPage : ui.video);
     pointing = createPointingState(); // fresh words, fresh pointing
+    cancelDefine();
     store.set({
       state: 'ready',
       words: outcome.words,
@@ -196,7 +363,7 @@ async function ensureTracking(): Promise<void> {
   trackingStarted = true;
   try {
     await initTracking();
-    startTrackingLoop(ui.video, onHandSample, (fps) => {
+    trackingLoop = startTrackingLoop(ui.video, onHandSample, (fps) => {
       trackingFps = fps;
     });
   } catch (err) {
@@ -207,8 +374,14 @@ async function ensureTracking(): Promise<void> {
   }
 }
 
+function stopTrackingLoop(): void {
+  trackingLoop?.stop();
+  trackingLoop = null;
+  trackingStarted = false; // the camera restarts the loop on its return
+}
+
 function onHandSample(sample: FingertipSample): void {
-  if (mouseMode) return; // the debug mouse drives pointing instead
+  if (mouseMode || mode === 'demo') return; // the mouse drives pointing instead
   feedPointing(sample);
 }
 
@@ -218,19 +391,28 @@ ui.onScan(() => void scan());
 ui.onCameraChange((deviceId) => void startCamera(deviceId || undefined));
 ui.onDebugToggle((on) => store.set({ debug: on }));
 ui.onRetry(() => void startCamera(requestedDeviceId));
+ui.onModeSwitch(switchMode);
 
-// Mouse-as-fingertip (debug): same pointing logic, no hand needed.
+ui.setLanguage(language);
+ui.onLanguageChange((id) => {
+  language = id;
+  localStorage.setItem('hearhere.lang', id);
+  // Resting on a word? Look it up again in the new language right away.
+  if (lastFrame && lastFrame.activeIndex !== null) void onDefine(lastFrame.activeIndex);
+});
+
+// Mouse-as-fingertip (debug in camera mode, the only way in demo mode).
 ui.onMouseModeToggle((on) => {
   mouseMode = on;
   if (!on) feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
 });
 ui.onFrameMouseMove((clientX, clientY) => {
-  if (!mouseMode) return;
+  if (!mouseMode && mode !== 'demo') return;
   const p = overlay.mapClientToCamera(clientX, clientY);
   if (p) feedPointing({ t: performance.now(), present: true, x: p.x, y: p.y });
 });
 ui.onFrameMouseLeave(() => {
-  if (mouseMode) feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
+  if (mouseMode || mode === 'demo') feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
 });
 
 // Spacebar scans, unless the user is operating a form control.
@@ -239,7 +421,7 @@ window.addEventListener('keydown', (e) => {
   const target = e.target instanceof HTMLElement ? e.target : null;
   if (target && (target.tagName === 'SELECT' || (target.tagName === 'INPUT' && target instanceof HTMLInputElement && target.type === 'checkbox'))) return;
   const snap = store.get();
-  const armed: AppState[] = ['live', 'ready', 'hovering', 'committing', 'speaking'];
+  const armed: AppState[] = ['live', 'ready', 'hovering', 'committing', 'speaking', 'defining'];
   if (armed.includes(snap.state)) {
     e.preventDefault();
     void scan();
@@ -253,7 +435,7 @@ ui.video.addEventListener('resize', () => overlay.syncFromVideo());
 // Cameras can appear/disappear (DroidCam starting up, USB plugs).
 navigator.mediaDevices?.addEventListener('devicechange', () => void refreshDevices());
 
-/* Boot -------------------------------------------------------------------- */
+/* Boot ---------------------------------------------------------------------- */
 
 initSpeech();
 
@@ -265,4 +447,9 @@ void initOcr((progress) => store.set({ ocrProgress: progress })).catch((err) => 
   });
 });
 
-void startCamera();
+// Demo first: no camera permission is requested until the user switches.
+if (mode === 'camera') {
+  void startCamera();
+} else {
+  startDemo();
+}

@@ -1,6 +1,7 @@
 import { config } from '../core/config';
 import type { AppSnapshot } from '../core/state';
 import type { AppState } from '../core/types';
+import { languages } from '../../shared/languages.mjs';
 
 /**
  * ui renders store snapshots and forwards user actions as callbacks.
@@ -9,6 +10,7 @@ import type { AppState } from '../core/types';
  */
 export interface UiHandle {
   video: HTMLVideoElement;
+  demoPage: HTMLImageElement;
   overlayCanvas: HTMLCanvasElement;
   stage: HTMLElement;
   frame: HTMLElement;
@@ -20,19 +22,26 @@ export interface UiHandle {
   onMouseModeToggle(cb: (on: boolean) => void): void;
   onFrameMouseMove(cb: (clientX: number, clientY: number) => void): void;
   onFrameMouseLeave(cb: () => void): void;
+  onModeSwitch(cb: () => void): void;
+  onLanguageChange(cb: (id: string) => void): void;
+  setLanguage(id: string): void;
 }
 
 export function createUi(root: HTMLElement): UiHandle {
   root.innerHTML = `
     <header class="topbar">
       <h1>HearHere</h1>
-      <span class="tag">stage 2 &middot; point &amp; speak</span>
+      <span class="tag">point &middot; speak &middot; understand</span>
     </header>
     <div class="controls">
-      <label class="field">Camera
+      <label id="cameraField" class="field">Camera
         <select id="cameraSelect"><option value="">Requesting&hellip;</option></select>
       </label>
       <button id="scanBtn" type="button" disabled>Scan&nbsp;<kbd>Space</kbd></button>
+      <label class="field">Language
+        <select id="languageSelect"></select>
+      </label>
+      <button id="modeBtn" class="modeBtn" type="button">Use my camera</button>
       <label class="field"><input id="debugToggle" type="checkbox" /> Debug</label>
       <span id="status" class="status">Starting&hellip;</span>
       <span id="resolution" class="resolution"></span>
@@ -44,11 +53,12 @@ export function createUi(root: HTMLElement): UiHandle {
     <div id="stage" class="stage">
       <div id="frame" class="frame">
         <video id="video" autoplay muted playsinline></video>
+        <img id="demoPage" alt="Demo page" draggable="false" hidden />
         <canvas id="overlay"></canvas>
       </div>
     </div>
     <section id="debugPanel" class="debugPanel" hidden>
-      <label class="field"><input id="mouseModeToggle" type="checkbox" /> Mouse as fingertip (debug)</label>
+      <label id="mouseModeLabel" class="field"><input id="mouseModeToggle" type="checkbox" /> Mouse as fingertip (debug)</label>
       <div id="debugStats" class="debugStats">No scan yet.</div>
       <canvas id="processedView"></canvas>
     </section>
@@ -61,11 +71,15 @@ export function createUi(root: HTMLElement): UiHandle {
   }
 
   const video = byId<HTMLVideoElement>('video');
+  const demoPage = byId<HTMLImageElement>('demoPage');
   const overlayCanvas = byId<HTMLCanvasElement>('overlay');
   const stage = byId<HTMLElement>('stage');
   const frame = byId<HTMLElement>('frame');
+  const cameraField = byId<HTMLElement>('cameraField');
   const cameraSelect = byId<HTMLSelectElement>('cameraSelect');
   const scanBtn = byId<HTMLButtonElement>('scanBtn');
+  const languageSelect = byId<HTMLSelectElement>('languageSelect');
+  const modeBtn = byId<HTMLButtonElement>('modeBtn');
   const debugToggle = byId<HTMLInputElement>('debugToggle');
   const status = byId<HTMLElement>('status');
   const resolution = byId<HTMLElement>('resolution');
@@ -76,6 +90,17 @@ export function createUi(root: HTMLElement): UiHandle {
   const debugStats = byId<HTMLElement>('debugStats');
   const processedView = byId<HTMLCanvasElement>('processedView');
   const mouseModeToggle = byId<HTMLInputElement>('mouseModeToggle');
+  const mouseModeLabel = byId<HTMLElement>('mouseModeLabel');
+
+  // The language picker comes from the one shared source.
+  languageSelect.replaceChildren(
+    ...languages.map((l) => {
+      const opt = document.createElement('option');
+      opt.value = l.id;
+      opt.textContent = l.label;
+      return opt;
+    }),
+  );
 
   let lastDevices: MediaDeviceInfo[] | null = null;
 
@@ -90,7 +115,9 @@ export function createUi(root: HTMLElement): UiHandle {
       case 'idle':
         return 'Requesting camera…';
       case 'live':
-        return 'Live — hold a page under the camera';
+        return snap.demo
+          ? 'Demo page — press Scan, then rest the mouse under a word'
+          : 'Live — hold a page under the camera';
       case 'ready': {
         const n = snap.words.length;
         const secs = snap.scan ? ` · ${(snap.scan.ocrMs / 1000).toFixed(1)} s` : '';
@@ -106,6 +133,8 @@ export function createUi(root: HTMLElement): UiHandle {
         return 'Holding…';
       case 'speaking':
         return 'Speaking…';
+      case 'defining':
+        return 'Looking it up…';
       case 'error':
         return 'Camera not running';
       default:
@@ -114,8 +143,8 @@ export function createUi(root: HTMLElement): UiHandle {
   }
 
   function render(snap: AppSnapshot): void {
-    // Scan button: armed whenever the camera is running.
-    const armed: AppState[] = ['live', 'ready', 'hovering', 'committing', 'speaking'];
+    // Scan button: armed whenever an input is running.
+    const armed: AppState[] = ['live', 'ready', 'hovering', 'committing', 'speaking', 'defining'];
     scanBtn.disabled = !armed.includes(snap.state);
 
     status.textContent = statusText(snap);
@@ -123,8 +152,15 @@ export function createUi(root: HTMLElement): UiHandle {
       ? `camera ${snap.camera.width} × ${snap.camera.height}`
       : '';
 
+    // Demo mode: the bundled page replaces the camera entirely.
+    video.hidden = snap.demo;
+    demoPage.hidden = !snap.demo;
+    cameraField.hidden = snap.demo;
+    mouseModeLabel.hidden = snap.demo; // the mouse is the fingertip here already
+    modeBtn.textContent = snap.demo ? 'Use my camera' : 'Back to demo page';
+
     // Camera picker: rebuild only when the device list changes.
-    if (snap.devices !== lastDevices) {
+    if (!snap.demo && snap.devices !== lastDevices) {
       lastDevices = snap.devices;
       cameraSelect.replaceChildren(
         ...snap.devices.map((d, i) => {
@@ -164,6 +200,7 @@ export function createUi(root: HTMLElement): UiHandle {
 
   return {
     video,
+    demoPage,
     overlayCanvas,
     stage,
     frame,
@@ -188,6 +225,15 @@ export function createUi(root: HTMLElement): UiHandle {
     },
     onFrameMouseLeave: (cb: () => void): void => {
       frame.addEventListener('mouseleave', () => cb());
+    },
+    onModeSwitch: (cb: () => void): void => {
+      modeBtn.addEventListener('click', () => cb());
+    },
+    onLanguageChange: (cb: (id: string) => void): void => {
+      languageSelect.addEventListener('change', () => cb(languageSelect.value));
+    },
+    setLanguage: (id: string): void => {
+      languageSelect.value = id;
     },
   };
 }

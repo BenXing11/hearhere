@@ -77,9 +77,17 @@ export const config = {
     /** Per-frame smoothing of the displayed fingertip (0-1, higher =
      *  snappier). Speed is always measured on the raw signal. */
     displaySmoothing: 0.5,
-    /** Stillness before a definition/translation, ms (1500-2000).
-     *  Reserved for the definitions stage. */
+    /** Stillness before a definition/translation request, ms, counted
+     *  from the start of the dwell (1500-2000). */
     stillMs: 1800,
+    /** Samples within this many median word heights of their mean
+     *  count as still; a wider spread restarts the stillness window. */
+    stillRadiusHeights: 0.5,
+  },
+
+  explain: {
+    /** Give up on a definition request after this, ms. */
+    timeoutMs: 12000,
   },
 
   speech: {

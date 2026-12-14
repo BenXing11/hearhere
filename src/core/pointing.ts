@@ -2,9 +2,10 @@ import type { FingertipSample, PointingFrame, WordRecord } from './types';
 
 /**
  * Pure pointing logic: which word the fingertip means, how still the
- * finger is, and when a dwell has lasted long enough to commit. No DOM
- * and no timers — time arrives on the samples, so tests feed synthetic
- * time. The rules come from AGENTS.md.
+ * finger is, when a dwell has lasted long enough to commit — and, once
+ * a word is spoken, when stillness has lasted long enough to ask for a
+ * definition. No DOM and no timers — time arrives on the samples, so
+ * tests feed synthetic time. The rules come from AGENTS.md.
  */
 
 /** Tunables supplied by the caller (config in main, literals in tests). */
@@ -28,9 +29,17 @@ export interface PointingParams {
   hysteresisMarginHeights: number;
   /** Per-frame smoothing of the displayed fingertip (0-1). */
   displaySmoothing: number;
+  /** Stillness after the dwell starts that asks for a definition, ms. */
+  stillMs: number;
+  /** Samples within this many median word heights of their mean count
+   *  as still; a wider spread restarts the stillness window. */
+  stillRadiusHeights: number;
 }
 
-export type PointingEvent = { type: 'commit'; index: number } | { type: 'lost' };
+export type PointingEvent =
+  | { type: 'commit'; index: number }
+  | { type: 'define'; index: number }
+  | { type: 'lost' };
 
 export interface PointingState {
   /** Index of the hovered word, or null. */
@@ -44,6 +53,12 @@ export interface PointingState {
   /** Smoothed fingertip for display; speed always uses the raw signal. */
   displayX: number | null;
   displayY: number | null;
+  /** When the stillness window started, ms, or null. */
+  stillSince: number | null;
+  /** Samples inside the stillness window. */
+  stillTrail: FingertipSample[];
+  /** A definition has already been requested for this engagement. */
+  defineFired: boolean;
 }
 
 export interface PointingOutcome {
@@ -60,6 +75,9 @@ export function createPointingState(): PointingState {
     samples: [],
     displayX: null,
     displayY: null,
+    stillSince: null,
+    stillTrail: [],
+    defineFired: false,
   };
 }
 
@@ -77,7 +95,9 @@ export function medianWordHeight(words: WordRecord[]): number {
  * tolerance and a maximum distance, with hysteresis against flicker.
  * Dwell: at low speed it commits; it resets when the target word changes
  * or the finger moves fast. A spoken word is not repeated until the
- * fingertip has left it. Hand loss clears everything but never cancels
+ * fingertip has left it. After a commit, staying still (judged by the
+ * spread of the samples since the dwell began) asks for a definition,
+ * once per engagement. Hand loss clears everything but never cancels
  * speech — that decision belongs to the caller.
  */
 export function advancePointing(
@@ -103,6 +123,9 @@ export function advancePointing(
       samples: [],
       displayX: null,
       displayY: null,
+      stillSince: null,
+      stillTrail: [],
+      defineFired: false,
     };
     return {
       state: cleared,
@@ -152,6 +175,24 @@ export function advancePointing(
     dwellStart = activeIndex === null ? null : sample.t;
   }
 
+  // The stillness window follows the dwell: it starts when the word is
+  // acquired, survives the commit, and restarts on fast movement or a
+  // new word. Only samples within stillMs are kept.
+  let stillSince = prev.stillSince;
+  let stillTrail = prev.stillTrail;
+  let defineFired = prev.defineFired;
+  if (activeIndex === null) {
+    stillSince = null;
+    stillTrail = [];
+    defineFired = false;
+  } else if (activeIndex !== prev.activeIndex) {
+    stillSince = sample.t;
+    stillTrail = [sample];
+    defineFired = false;
+  } else {
+    stillTrail = [...stillTrail, sample].filter((s) => sample.t - s.t <= params.stillMs);
+  }
+
   let dwellProgress = 0;
   if (activeIndex === null) {
     dwellStart = null;
@@ -159,8 +200,10 @@ export function advancePointing(
     // Spoken, and the fingertip never left: hold the fill, no re-dwell.
     dwellStart = null;
   } else if (speed > maxSpeed) {
-    // Moving too fast: the dwell resets.
+    // Moving too fast: the dwell resets, and so does stillness.
     dwellStart = sample.t;
+    stillSince = sample.t;
+    stillTrail = [sample];
   } else if (dwellStart !== null) {
     dwellProgress = Math.min(1, (sample.t - dwellStart) / params.dwellMs);
     if (dwellProgress >= 1) {
@@ -170,8 +213,40 @@ export function advancePointing(
     }
   }
 
+  // Definition stage: the word has been spoken; if the samples since
+  // the dwell began all sit within a small radius of their mean, and
+  // the window has spanned stillMs, ask for an explanation — once.
+  if (
+    activeIndex !== null &&
+    committedIndex === activeIndex &&
+    !defineFired &&
+    stillSince !== null &&
+    sample.t - stillSince >= params.stillMs
+  ) {
+    let meanX = 0;
+    let meanY = 0;
+    for (const p of stillTrail) {
+      meanX += p.x;
+      meanY += p.y;
+    }
+    meanX /= stillTrail.length;
+    meanY /= stillTrail.length;
+    const radius = params.stillRadiusHeights * medH;
+    const still = stillTrail.every(
+      (p) => Math.hypot(p.x - meanX, p.y - meanY) <= radius,
+    );
+    if (still) {
+      events.push({ type: 'define', index: activeIndex });
+      defineFired = true;
+    } else {
+      // Spread too wide: the stillness clock restarts from here.
+      stillSince = sample.t;
+      stillTrail = [sample];
+    }
+  }
+
   return {
-    state: { activeIndex, committedIndex, dwellStart, samples, displayX, displayY },
+    state: { activeIndex, committedIndex, dwellStart, samples, displayX, displayY, stillSince, stillTrail, defineFired },
     frame: {
       displayX,
       displayY,

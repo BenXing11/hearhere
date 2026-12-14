@@ -32,7 +32,12 @@ const params: PointingParams = {
   belowToleranceHeights: 0.35, // 7 px
   hysteresisMarginHeights: 0.6, // 12 px
   displaySmoothing: 0.5,
+  stillMs: 5000, // far outside every non-define test below
+  stillRadiusHeights: 0.5, // 10 px
 };
+
+/** Params with a short stillness window for the define-stage tests. */
+const stillParams: PointingParams = { ...params, stillMs: 600 };
 
 /** Camera width for the tests: the speed limit stays 150 px/s. */
 const FRAME = 1280;
@@ -41,26 +46,35 @@ function sample(t: number, x: number, y: number, present = true): FingertipSampl
   return { t, present, x, y };
 }
 
-/** Feed a sequence of samples; collect commits with their sample time. */
+/** Feed a sequence of samples; collect commits and defines with times. */
 function run(
   seq: FingertipSample[],
   frameWidth: number = FRAME,
   start: PointingState = createPointingState(),
-): { state: PointingState; commits: { t: number; index: number }[]; lost: number; frame: PointingFrame | undefined } {
+  use: PointingParams = params,
+): {
+  state: PointingState;
+  commits: { t: number; index: number }[];
+  defines: { t: number; index: number }[];
+  lost: number;
+  frame: PointingFrame | undefined;
+} {
   let state = start;
   const commits: { t: number; index: number }[] = [];
+  const defines: { t: number; index: number }[] = [];
   let lost = 0;
   let frame: PointingFrame | undefined;
   for (const s of seq) {
-    const out = advancePointing(state, s, words, frameWidth, params);
+    const out = advancePointing(state, s, words, frameWidth, use);
     state = out.state;
     frame = out.frame;
     for (const ev of out.events) {
       if (ev.type === 'commit') commits.push({ t: s.t, index: ev.index });
+      else if (ev.type === 'define') defines.push({ t: s.t, index: ev.index });
       else lost += 1;
     }
   }
-  return { state, commits, lost, frame };
+  return { state, commits, defines, lost, frame };
 }
 
 describe('word selection', () => {
@@ -223,5 +237,79 @@ describe('flicker between neighbours', () => {
     const { commits, frame } = run(seq);
     expect(frame?.activeIndex).toBe(ALPHA);
     expect(commits.map((c) => c.index)).toEqual([ALPHA]);
+  });
+});
+
+describe('hold to define', () => {
+  /** Rest on gamma (30, 107): commit at t≈198, define at t≈627 with
+   *  stillMs 600 — about 1.5-2 s from the dwell's start in production. */
+  function rest(from: number, to: number, x = 30): FingertipSample[] {
+    const seq: FingertipSample[] = [];
+    for (let t = from; t <= to; t += 33) seq.push(sample(t, x, 107));
+    return seq;
+  }
+
+  it('asks for an explanation once after speaking and holding still', () => {
+    const { commits, defines } = run(rest(0, 1300), FRAME, createPointingState(), stillParams);
+    expect(commits.length).toBe(1);
+    expect(defines.length).toBe(1); // however long the finger keeps resting
+    expect(defines[0]?.index).toBe(GAMMA);
+    expect(defines[0]?.t).toBeGreaterThanOrEqual(600);
+  });
+
+  it('does not let small jitter block the explanation', () => {
+    const seq: FingertipSample[] = [];
+    for (let i = 0; i * 33 <= 1300; i++) {
+      seq.push(sample(i * 33, 30 + (i % 2) * 2, 107)); // ±2 px wobble
+    }
+    const { defines } = run(seq, FRAME, createPointingState(), stillParams);
+    expect(defines.length).toBe(1);
+    expect(defines[0]?.index).toBe(GAMMA);
+  });
+
+  it('restarts the stillness window when the finger wanders off', () => {
+    // Still for 300 ms, jump 30 px (three times the 10 px radius), then
+    // hold again: the explanation must come 600 ms after the drift was
+    // detected (t≈627), not at the original window's end.
+    const seq = [...rest(0, 297), ...rest(330, 1320, 60)];
+    const { defines } = run(seq, FRAME, createPointingState(), stillParams);
+    expect(defines.length).toBe(1);
+    expect(defines[0]?.index).toBe(GAMMA);
+    expect(defines[0]?.t).toBeGreaterThanOrEqual(1227); // after the restart
+  });
+
+  it('never asks without a commit', () => {
+    // A fast sweep: nothing is ever spoken, so nothing is explained.
+    const seq: FingertipSample[] = [];
+    for (let i = 0; i <= 40; i++) seq.push(sample(i * 33, i * 30, 107));
+    const { commits, defines } = run(seq, FRAME, createPointingState(), stillParams);
+    expect(commits.length).toBe(0);
+    expect(defines.length).toBe(0);
+  });
+
+  it('drops a pending explanation when the hand leaves', () => {
+    // Rest long enough to commit (t≈198) but not to define, then lift.
+    const engaged = run(rest(0, 396), FRAME, createPointingState(), stillParams);
+    expect(engaged.commits.length).toBe(1);
+    expect(engaged.defines.length).toBe(0);
+
+    const after = run([sample(429, 0, 0, false)], FRAME, engaged.state, stillParams);
+    expect(after.lost).toBe(1);
+
+    // Returning starts a fresh engagement: one commit, one define.
+    const back = run(rest(462, 1300), FRAME, after.state, stillParams);
+    expect(back.commits.length).toBe(1);
+    expect(back.defines.length).toBe(1);
+    expect(back.defines[0]?.index).toBe(GAMMA);
+  });
+
+  it('re-arms when the finger moves to a new word', () => {
+    // gamma spoken and explained, then delta: both explained, in order.
+    // (The 100 ms speed window reads the jump as fast movement for two
+    // extra samples, so delta's stillness anchor lands ~100 ms after
+    // the word change — the sequence runs long enough to cover it.)
+    const seq = [...rest(0, 693), ...rest(726, 1500, 100)];
+    const { defines } = run(seq, FRAME, createPointingState(), stillParams);
+    expect(defines.map((d) => d.index)).toEqual([GAMMA, DELTA]);
   });
 });

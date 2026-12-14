@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: hearhere
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      # The Groq key is set in the Render dashboard, never in the repo.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: NODE_VERSION
+        value: "24"

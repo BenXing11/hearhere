@@ -24,6 +24,9 @@ export class VideoOverlay {
   private medianH = 0;
   private pointing: PointingFrame | null = null;
   private debugLine = '';
+  /** Size of the content being fitted: the camera or the demo image. */
+  private contentW = 0;
+  private contentH = 0;
 
   constructor(stage: HTMLElement, frame: HTMLElement, video: HTMLVideoElement, canvas: HTMLCanvasElement) {
     this.stage = stage;
@@ -40,11 +43,50 @@ export class VideoOverlay {
   syncFromVideo(): void {
     const vw = this.video.videoWidth;
     const vh = this.video.videoHeight;
-    if (vw && vh && (this.canvas.width !== vw || this.canvas.height !== vh)) {
-      this.canvas.width = vw;
-      this.canvas.height = vh;
+    if (vw && vh) {
+      this.contentW = vw;
+      this.contentH = vh;
     }
+    this.applyContentSize();
     this.sync();
+  }
+
+  /** Demo mode: fit to the bundled page image instead of the camera. */
+  syncFromImage(w: number, h: number): void {
+    if (w && h) {
+      this.contentW = w;
+      this.contentH = h;
+    }
+    this.applyContentSize();
+    this.sync();
+  }
+
+  /** Follow the camera again after demo mode. */
+  useVideo(): void {
+    this.contentW = 0;
+    this.contentH = 0;
+    this.syncFromVideo();
+  }
+
+  /** Map camera-image pixels to CSS px inside the frame (for the card). */
+  mapCameraToFrame(x: number, y: number): { x: number; y: number } {
+    const canvasRect = this.canvas.getBoundingClientRect();
+    const frameRect = this.frame.getBoundingClientRect();
+    return {
+      x: canvasRect.left - frameRect.left + (x / this.canvas.width) * canvasRect.width,
+      y: canvasRect.top - frameRect.top + (y / this.canvas.height) * canvasRect.height,
+    };
+  }
+
+  private applyContentSize(): void {
+    if (
+      this.contentW &&
+      this.contentH &&
+      (this.canvas.width !== this.contentW || this.canvas.height !== this.contentH)
+    ) {
+      this.canvas.width = this.contentW;
+      this.canvas.height = this.contentH;
+    }
   }
 
   /** New words or debug flag from the store. */
@@ -73,8 +115,8 @@ export class VideoOverlay {
   }
 
   private sync(): void {
-    const vw = this.video.videoWidth;
-    const vh = this.video.videoHeight;
+    const vw = this.contentW || this.video.videoWidth;
+    const vh = this.contentH || this.video.videoHeight;
     const sw = this.stage.clientWidth;
     const sh = this.stage.clientHeight;
     if (!vw || !vh || !sw || !sh) {

@@ -171,18 +171,19 @@ async function readAt(quarterTurns: number): Promise<OrientationRun> {
   };
 }
 
-export async function scanFrame(video: HTMLVideoElement): Promise<ScanOutcome> {
+export async function scanFrame(source: HTMLVideoElement | HTMLImageElement): Promise<ScanOutcome> {
   if (!grabCtx) throw new Error('Canvas 2D is unavailable in this browser.');
   if (!worker) throw new Error('the OCR engine is still loading');
 
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
-  if (!vw || !vh) throw new Error('the camera has not delivered a frame yet');
+  // The live camera or the bundled demo page — same pipeline either way.
+  const vw = source instanceof HTMLImageElement ? source.naturalWidth : source.videoWidth;
+  const vh = source instanceof HTMLImageElement ? source.naturalHeight : source.videoHeight;
+  if (!vw || !vh) throw new Error('no frame to scan yet — the input has not delivered pixels');
 
   const t0 = performance.now();
   grabCanvas.width = vw;
   grabCanvas.height = vh;
-  grabCtx.drawImage(video, 0, 0, vw, vh);
+  grabCtx.drawImage(source, 0, 0, vw, vh);
 
   // Grayscale + mild contrast around the 128 midpoint.
   const image = grabCtx.getImageData(0, 0, vw, vh);

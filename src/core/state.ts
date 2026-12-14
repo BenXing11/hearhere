@@ -12,6 +12,8 @@ export interface AppSnapshot {
   scan: ScanStats | null;
   /** Latest processed (grayscale) frame, for the debug panel. */
   processedFrame: HTMLCanvasElement | null;
+  /** True in demo mode: the bundled sample page replaces the camera. */
+  demo: boolean;
   /** Non-null shows the error banner. */
   error: string | null;
   camera: CameraInfo | null;
@@ -36,6 +38,7 @@ export function createStore(): Store {
     words: [],
     scan: null,
     processedFrame: null,
+    demo: false,
     error: null,
     camera: null,
     devices: [],
