@@ -5,7 +5,8 @@ the word is highlighted and spoken. Holding still longer gives a simple
 definition or a translation. For low-vision, dyslexic and second-language readers.
 
 ## Stack
-- Vite + TypeScript, no UI framework
+- Vite + React + TypeScript (React owns the shell only; no other framework,
+  no component library, plain CSS per component — tokens in src/ui/tokens.css)
 - Tesseract.js (latest), English only
 - MediaPipe Hand Landmarker (@mediapipe/tasks-vision), not the legacy Hands package
 - Web speechSynthesis
@@ -20,11 +21,14 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 ## Architecture
 - Capture once, then point. No continuous OCR.
 - src/core (camera, ocr, orientation, tracking, pointing, speech, explain,
-  state) holds all logic. src/ui only renders state and sends user actions.
-  core never touches the DOM for presentation. The UI will be fully
-  redesigned later without changing core.
+  state) holds all logic and stays framework-free: it must not import React
+  or anything from src/ui.
 - One typed state store: idle, live, scanning, ready, hovering, committing,
-  speaking, defining, error.
+  speaking, defining, error. React reads it with useSyncExternalStore.
+- src/ui/controller.ts is the bridge: it owns all app logic and platform
+  resources (camera stream, OCR worker, hand tracking, pointing machine,
+  speech, definitions, demo mode) and imports no React. Components render
+  the store and call controller actions — no logic inside components.
 - All coordinates are in camera-image pixels. Never mirror the video.
 - Scans try quarter-turn orientations (sideways camera mounts read as flipped
   garbage at ~40 mean confidence; upright reads ~90). The first candidate
@@ -37,6 +41,21 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   same OCR and pointing, with the mouse as the fingertip; no camera
   permission is requested. It is the default; the mode choice and language
   persist in localStorage. In dev, /api proxies to localhost:3000.
+
+## Real-time rules (React)
+- Per-frame work must NOT go through React state: fingertip position,
+  hover outline, dwell ring, word-box highlighting, video/canvas drawing.
+  The controller drives these imperatively on the overlay canvas.
+- React owns only the shell: layout, buttons (scan, debug, mode), language
+  picker, status messages, definition card (event-driven, not per-frame).
+- Never remount the video element or overlay canvas; the stage mounts once
+  and only attribute toggles are allowed on it.
+- Camera stream, MediaPipe and Tesseract initialise once; the controller
+  cleans them up on detach (streams stopped, loop stopped, listeners off).
+- No StrictMode: double-mounting remounts the stage DOM and tears down
+  the singleton camera/ML/OCR stack for no benefit — the per-frame path
+  never passes through React. controller attach/detach stay idempotent
+  anyway, so this can be revisited if React ever owns more state.
 
 ## Interaction rules
 - Select the word whose horizontal span contains fingertip x and whose bottom
@@ -60,7 +79,8 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 
 ## Deploy
 - render.yaml: Node web service, `npm ci && npm run build`, `npm start`.
-  The server listens on process.env.PORT and serves dist/.
+  The server listens on process.env.PORT and serves dist/ (Vite's output
+  path is unchanged by the React plugin).
   GROQ_API_KEY is a dashboard-prompted env var (sync: false).
 
 ## Working rules
