@@ -83,6 +83,37 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   path is unchanged by the React plugin).
   GROQ_API_KEY is a dashboard-prompted env var (sync: false).
 
+## Design system
+- Tokens live in src/ui/tokens.css: colour (--bg #0E1116, --surface,
+  --dots, --text, --text-muted at >= 4.5:1 on --bg, --accent #FFB547
+  with --accent-ink, --paper, --border), type/spacing/radius scales and
+  motion (--dur-fast/med/slow, --ease-out). Every shell colour and the
+  overlay canvas palette come from these variables; no literal colours
+  in component CSS (photographic black/white scrims and letterboxing
+  excepted).
+- Fonts: self-hosted via @fontsource only (no external requests). Body
+  is Atkinson Hyperlegible at line-height 1.6; the welcome heading is
+  Fraunces Variable (--font-display, optical sizing on). No other
+  display use.
+- Motion rules: UI transitions <= 400ms and always use the motion
+  tokens; no scroll-jacking, no parallax; the only scroll-linked
+  movement is the welcome's pinned expansion. Every animation rests
+  under prefers-reduced-motion: dots static with no cursor reaction,
+  the welcome renders in its final expanded state, all transitions
+  suppressed.
+- Background: React Bits DotGrid (src/ui/bits), fixed behind content,
+  colours from --dots/--accent-faint, clickShock off, sleeps when
+  settled and pauses when the tab hides. Sections fade it with
+  --dots-opacity.
+- Copied React Bits components live in src/ui/bits with a licence
+  header (© 2026 David Haz, MIT + Commons Clause v1.0): free to use
+  inside the app, never sold or redistributed as components
+  themselves. Adaptations beyond props/colours/sizing are disclosed in
+  each file header and the commit message.
+- Section order: #welcome (scroll-expand), #why (prompt 2), #try-out
+  (the working app). Demo mode stays the default; the camera never
+  auto-starts.
+
 ## Working rules
 - Build only the stage I ask for, then stop.
 - Check installed packages' type definitions instead of relying on memory.
