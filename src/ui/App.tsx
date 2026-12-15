@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { controller } from './controller';
 import { Controls } from './Controls';
 import { DebugPanel } from './DebugPanel';
+import { DotGridBackground } from './DotGridBackground';
 import { ErrorBanner } from './ErrorBanner';
 import { Stage } from './Stage';
 import './App.css';
@@ -30,20 +31,23 @@ export function App() {
 
   return (
     <>
-      <header className="topbar">
-        <h1>HearHere</h1>
-        <span className="tag">point &middot; speak &middot; understand</span>
-      </header>
-      <Controls />
-      <ErrorBanner />
-      <Stage
-        videoRef={video}
-        demoRef={demoPage}
-        canvasRef={overlayCanvas}
-        stageRef={stage}
-        frameRef={frame}
-      />
-      <DebugPanel />
+      <DotGridBackground />
+      <main className="page-main">
+        <header className="topbar">
+          <h1>HearHere</h1>
+          <span className="tag">point &middot; speak &middot; understand</span>
+        </header>
+        <Controls />
+        <ErrorBanner />
+        <Stage
+          videoRef={video}
+          demoRef={demoPage}
+          canvasRef={overlayCanvas}
+          stageRef={stage}
+          frameRef={frame}
+        />
+        <DebugPanel />
+      </main>
     </>
   );
 }
