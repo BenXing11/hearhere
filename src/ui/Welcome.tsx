@@ -12,8 +12,12 @@ import './Welcome.css';
  * the end. Under prefers-reduced-motion the component renders the
  * final expanded state with no animation, and CSS pins the copy
  * visible (the component's inline styles assume the animated path).
+ *
+ * When the expansion finishes, the PaperTransition takes over as the
+ * Continue moment; the button here hides for that stretch and comes
+ * back for the failsafe and reduced-motion paths.
  */
-export function Welcome() {
+export function Welcome({ continueHidden = false }: { continueHidden?: boolean }) {
   const [reduced, setReduced] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
@@ -57,9 +61,11 @@ export function Welcome() {
           </span>
         }
       >
-        <button type="button" className="btn-continue" onClick={onContinue}>
-          Continue
-        </button>
+        {continueHidden ? null : (
+          <button id="welcome-continue" type="button" className="btn-continue" onClick={onContinue}>
+            Continue
+          </button>
+        )}
       </ScrollExpand>
     </section>
   );

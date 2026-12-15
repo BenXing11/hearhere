@@ -1,0 +1,79 @@
+/* The paper transition overlay. The crumple is the React Bits
+   component's; the fall below is this wrapper's (exempt from the
+   400 ms cap, like the crumple itself — see PAPER_FALL_MS). */
+.paper-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: paper-transition-in var(--dur-med) var(--ease-out);
+}
+
+.paper-transition__backdrop {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+}
+
+.paper-transition__sheet {
+  position: absolute;
+  inset: 0;
+}
+
+/* Sizing adaptation: the component fixes its scene height inline;
+   here the scene tracks the viewport (its own ResizeObserver handles
+   the rest). */
+.paper-transition__sheet .paper-crumple {
+  height: 100% !important;
+}
+
+.paper-transition__foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(24px, env(safe-area-inset-bottom, 24px));
+  display: flex;
+  justify-content: center;
+}
+
+.paper-transition__continue {
+  padding: 14px 36px;
+  font-size: var(--text-lg);
+  border-radius: var(--radius-pill);
+}
+
+/* The fall: the whole overlay drops out of the screen. */
+.paper-transition {
+  transition:
+    transform var(--ease-out) 650ms, /* matches PAPER_FALL_MS */
+    opacity var(--ease-out) 650ms;
+}
+
+.paper-transition--falling {
+  transform: translateY(120vh);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.paper-transition__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes paper-transition-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
