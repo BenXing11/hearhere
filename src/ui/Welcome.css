@@ -1,0 +1,68 @@
+.welcome {
+  position: relative;
+}
+
+/* The copy lives in the component's title slot; ScrollExpand drives
+   its opacity and transform. Faces and sizes are ours to set. */
+.welcome .scroll-expand__title {
+  font-family: var(--font-body); /* the inner elements pick their own faces */
+  color: var(--text);
+}
+
+.welcome__copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.welcome__heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-size: clamp(2.6rem, 7vw, 4.6rem);
+  font-weight: 560;
+  line-height: 1.05;
+  letter-spacing: 0.005em;
+  color: var(--text);
+}
+
+.welcome__line {
+  margin: 0;
+  max-width: 34ch;
+  font-family: var(--font-body);
+  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+  line-height: 1.5;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+/* The Continue button inherits the global button styles; it only
+   needs presence and size here. */
+.welcome .btn-continue {
+  padding: 14px 40px;
+  font-size: var(--text-lg);
+  border-radius: var(--radius-pill);
+}
+
+/* Reduced motion: ScrollExpand jumps straight to the final state,
+   whose inline styles fade the title out and centre the overlay.
+   Pin the copy visible and drop the Continue button to the bottom so
+   nothing overlaps — one static, readable screen. */
+@media (prefers-reduced-motion: reduce) {
+  .welcome .scroll-expand__title {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .welcome .scroll-expand__overlay {
+    opacity: 1 !important;
+    transform: none !important;
+    justify-content: flex-end;
+    padding-bottom: 9%;
+  }
+
+  .welcome .scroll-expand__overlay .btn-continue {
+    padding: 16px 44px;
+  }
+}
