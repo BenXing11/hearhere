@@ -2,10 +2,8 @@ import { useEffect, useRef } from 'react';
 import { controller } from './controller';
 import { Controls } from './Controls';
 import { DebugPanel } from './DebugPanel';
-import { DotGridBackground } from './DotGridBackground';
 import { ErrorBanner } from './ErrorBanner';
 import { Stage } from './Stage';
-import { Welcome } from './Welcome';
 import './App.css';
 
 /**
@@ -32,28 +30,20 @@ export function App() {
 
   return (
     <>
-      <DotGridBackground />
-      <main className="page-main">
-        <Welcome />
-        {/* Prompt 2 fills this section ("why it's hard to test"). */}
-        <section id="why" className="stub-why" aria-label="Why HearHere" />
-        <section id="try-out" className="try-out">
-          <header className="topbar">
-            <h2 className="topbar__title">Try it out</h2>
-            <span className="tag">point &middot; speak &middot; understand</span>
-          </header>
-          <Controls />
-          <ErrorBanner />
-          <Stage
-            videoRef={video}
-            demoRef={demoPage}
-            canvasRef={overlayCanvas}
-            stageRef={stage}
-            frameRef={frame}
-          />
-          <DebugPanel />
-        </section>
-      </main>
+      <header className="topbar">
+        <h1>HearHere</h1>
+        <span className="tag">point &middot; speak &middot; understand</span>
+      </header>
+      <Controls />
+      <ErrorBanner />
+      <Stage
+        videoRef={video}
+        demoRef={demoPage}
+        canvasRef={overlayCanvas}
+        stageRef={stage}
+        frameRef={frame}
+      />
+      <DebugPanel />
     </>
   );
 }

@@ -28,8 +28,6 @@ export class VideoOverlay {
   private contentW = 0;
   private contentH = 0;
   private readonly observer: ResizeObserver;
-  /** Canvas colours, read once from the design tokens (tokens.css). */
-  private readonly palette: OverlayPalette;
 
   constructor(stage: HTMLElement, frame: HTMLElement, video: HTMLVideoElement, canvas: HTMLCanvasElement) {
     this.stage = stage;
@@ -39,10 +37,7 @@ export class VideoOverlay {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is unavailable in this browser.');
     this.ctx = ctx;
-    this.palette = readOverlayPalette();
-    // Layout writes are deferred to the next frame: an observer must
-    // never re-trigger inside its own notification cycle.
-    this.observer = new ResizeObserver(() => requestAnimationFrame(() => this.sync()));
+    this.observer = new ResizeObserver(() => this.sync());
     this.observer.observe(this.stage);
   }
 
@@ -156,18 +151,18 @@ export class VideoOverlay {
       const word = this.words[i];
       const box = word.box;
       if (p && p.committedIndex === i) {
-        this.ctx.fillStyle = this.palette.committedFill;
+        this.ctx.fillStyle = 'rgba(255, 204, 0, 0.55)';
         this.ctx.fillRect(box.x, box.y, box.w, box.h);
         this.ctx.lineWidth = lineWidth * 1.5;
-        this.ctx.strokeStyle = this.palette.committedStroke;
+        this.ctx.strokeStyle = 'rgba(255, 204, 0, 1)';
         this.ctx.strokeRect(box.x, box.y, box.w, box.h);
       } else if (p && p.activeIndex === i) {
         this.ctx.lineWidth = lineWidth * 2.5;
-        this.ctx.strokeStyle = this.palette.hoverStroke;
+        this.ctx.strokeStyle = 'rgba(255, 230, 120, 1)';
         this.ctx.strokeRect(box.x, box.y, box.w, box.h);
       } else {
         this.ctx.lineWidth = lineWidth;
-        this.ctx.strokeStyle = this.palette.boxStroke;
+        this.ctx.strokeStyle = 'rgba(255, 204, 0, 0.95)';
         this.ctx.strokeRect(box.x, box.y, box.w, box.h);
       }
       if (this.debug) this.drawLabel(word, lineWidth);
@@ -187,7 +182,7 @@ export class VideoOverlay {
     const r = Math.max(4 / this.scale, this.medianH * 0.18);
     this.ctx.beginPath();
     this.ctx.arc(fx, fy, r, 0, Math.PI * 2);
-    this.ctx.fillStyle = this.palette.fingertipFill;
+    this.ctx.fillStyle = 'rgba(80, 220, 255, 0.9)';
     this.ctx.fill();
 
     if (p.dwellProgress > 0) {
@@ -202,7 +197,7 @@ export class VideoOverlay {
     if (this.debug) {
       const l = Math.max(this.medianH * 0.8, r * 2);
       this.ctx.lineWidth = lineWidth;
-      this.ctx.strokeStyle = this.palette.fingertipStroke;
+      this.ctx.strokeStyle = 'rgba(80, 220, 255, 0.9)';
       this.ctx.beginPath();
       this.ctx.moveTo(fx - l, fy);
       this.ctx.lineTo(fx + l, fy);
@@ -226,7 +221,7 @@ export class VideoOverlay {
     this.ctx.lineWidth = Math.max(2, fontSize / 5);
     this.ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
     this.ctx.strokeText(label, word.box.x, y);
-    this.ctx.fillStyle = this.palette.labelFill;
+    this.ctx.fillStyle = '#ffe14d';
     this.ctx.fillText(label, word.box.x, y);
   }
 
@@ -238,61 +233,7 @@ export class VideoOverlay {
     this.ctx.lineWidth = Math.max(2, fontSize / 5);
     this.ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
     this.ctx.strokeText(this.debugLine, fontSize / 2, fontSize / 2);
-    this.ctx.fillStyle = this.palette.labelFill;
+    this.ctx.fillStyle = '#ffe14d';
     this.ctx.fillText(this.debugLine, fontSize / 2, fontSize / 2);
   }
-}
-
-/* Palette plumbing ---------------------------------------------------------------- */
-
-/** The canvas colours the overlay needs, resolved from tokens.css. */
-interface OverlayPalette {
-  committedFill: string;
-  committedStroke: string;
-  hoverStroke: string;
-  boxStroke: string;
-  labelFill: string;
-  fingertipFill: string;
-  fingertipStroke: string;
-}
-
-/** '#aabbcc' -> [r, g, b]; falls back to the accent on anything else. */
-function hexToRgb(hex: string): [number, number, number] {
-  const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
-  if (!match) return [255, 181, 71];
-  const h = match[1].length === 3 ? match[1].replace(/./g, (d) => d + d) : match[1];
-  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-}
-
-function rgba(hex: string, alpha: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-/** Lighten a token colour toward white — hover strokes read brighter. */
-function mixToWhite(hex: string, amount: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  const mix = (c: number): number => Math.round(c + (255 - c) * amount);
-  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
-}
-
-function tokenValue(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
-
-/** One-time read; the tokens are static while the page lives. */
-function readOverlayPalette(): OverlayPalette {
-  const accent = tokenValue('--accent', '#ffb547');
-  const highlight = tokenValue('--highlight', accent);
-  const fingertip = tokenValue('--fingertip', '#7dd3e8');
-  return {
-    committedFill: rgba(accent, 0.55),
-    committedStroke: rgba(accent, 1),
-    hoverStroke: mixToWhite(accent, 0.35),
-    boxStroke: rgba(accent, 0.95),
-    labelFill: highlight,
-    fingertipFill: rgba(fingertip, 0.9),
-    fingertipStroke: rgba(fingertip, 0.9),
-  };
 }

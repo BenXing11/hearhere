@@ -7,55 +7,21 @@
   box-sizing: border-box;
 }
 
-html {
-  scroll-behavior: smooth;
+html,
+body {
+  height: 100%;
 }
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-body);
-  font-size: var(--text-base);
-  line-height: 1.6; /* generous: this audience reads slowly and carefully */
-  overflow-x: clip; /* no horizontal scroll, at any width */
-}
-
-h1,
-h2,
-h3 {
-  line-height: 1.15;
-}
-
-/* One visible focus style, everywhere, in the accent colour. */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Reduced motion: everything rests, nothing animates. */
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }
 
 #app {
-  min-height: 100%;
-}
-
-/* The content layer above the fixed dot-grid background. The page is a
-   normal scrolling document: welcome, then the sections. */
-.page-main {
-  position: relative;
-  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .topbar {
@@ -65,8 +31,7 @@ h3 {
   padding: 16px 20px 0;
 }
 
-.topbar h1,
-.topbar h2 {
+.topbar h1 {
   font-size: 22px;
   margin: 0;
   letter-spacing: 0.2px;
@@ -77,24 +42,10 @@ h3 {
   color: var(--text-faint);
 }
 
-/* Prompt 2's placeholder: an empty, quiet stretch of page. */
-.stub-why {
-  min-height: 40vh;
-}
-
-/* The working app, one screen of the page. */
-.try-out {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  background: transparent;
-}
-
 /* The frame div is letterbox-fitted inside this box by the overlay. */
 .stage {
   flex: 1;
-  min-height: 420px;
-  max-height: 900px;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;

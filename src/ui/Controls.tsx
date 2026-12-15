@@ -18,20 +18,22 @@ export function Controls() {
       {snap.demo ? null : (
         <label className="field">
           Camera
-          <select
-            value={snap.camera?.deviceId ?? ''}
-            onChange={(e) => controller.selectCamera(e.target.value || undefined)}
-          >
-            {snap.devices.length === 0 ? (
+          {snap.devices.length === 0 ? (
+            <select value="">
               <option value="">Requesting&hellip;</option>
-            ) : (
-              snap.devices.map((d, i) => (
+            </select>
+          ) : (
+            <select
+              value={snap.camera?.deviceId ?? ''}
+              onChange={(e) => controller.selectCamera(e.target.value || undefined)}
+            >
+              {snap.devices.map((d, i) => (
                 <option key={d.deviceId} value={d.deviceId}>
                   {d.label || `Camera ${i + 1}`}
                 </option>
-              ))
-            )}
-          </select>
+              ))}
+            </select>
+          )}
         </label>
       )}
       <button
