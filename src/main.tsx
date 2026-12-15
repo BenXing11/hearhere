@@ -1,4 +1,8 @@
 import { createRoot } from 'react-dom/client';
+// Self-hosted fonts: no external requests, ever.
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
+import '@fontsource-variable/fraunces/opsz.css'; // optical-size axis for the welcome heading
 import './ui/tokens.css';
 import { App } from './ui/App';
 

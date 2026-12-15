@@ -20,6 +20,15 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.6; /* generous: this audience reads slowly and carefully */
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
 }
 
 /* One visible focus style, everywhere, in the accent colour. */
