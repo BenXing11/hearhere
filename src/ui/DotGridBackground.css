@@ -1,10 +1,12 @@
 /* Fixed ambient ground behind everything. The canvas inside is already
-   pointer-events: none, so the UI never fights it for input; later
-   sections fade the dots behind text by setting --dots-opacity. */
+   pointer-events: none, so the UI never fights it for input; sections
+   fade the dots behind their content by setting --dots-opacity
+   (see Why.tsx). */
 .dot-grid-bg {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   opacity: var(--dots-opacity, 1);
+  transition: opacity var(--dur-med) var(--ease-out);
 }

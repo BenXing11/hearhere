@@ -1,0 +1,82 @@
+/* #why: a single centred column, generous vertical spacing so each
+   ScrollFloat block gets its own scroll moment. */
+
+.why {
+  max-width: 65ch;
+  margin: 0 auto;
+  padding: 18vh var(--space-5) 12vh;
+  text-align: center;
+}
+
+/* The component's own classes set huge display defaults; ours scope
+   the faces and sizes to this section (heading: display font, lines:
+   body font, highly readable). */
+.why .why__heading {
+  margin: 0 0 var(--space-6);
+}
+
+.why .why__heading-text {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-size: clamp(1.9rem, 4.6vw, 3.2rem);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.why .why__line {
+  margin: 0;
+}
+
+.why .why__line + .why__line {
+  margin-top: 42vh;
+}
+
+.why .why__heading + .why__line {
+  margin-top: 32vh;
+}
+
+.why .why__line-text {
+  font-family: var(--font-body);
+  font-size: clamp(1.3rem, 2.9vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.why .why__line-text .scroll-float-char,
+.why .why__line-text .scroll-float-word {
+  /* Words stay on one line; lines wrap naturally on small screens. */
+  white-space: normal;
+}
+
+.why .why__video {
+  margin: 40vh auto 0;
+}
+
+.why__video-link {
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: clamp(1.15rem, 2.4vw, 1.45rem);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.why__video-link:hover {
+  color: color-mix(in srgb, var(--accent) 70%, #fff);
+}
+
+/* Reduced motion: blocks sit fully visible (handled by the component),
+   so only ensure the spacing stays comfortable. */
+@media (prefers-reduced-motion: reduce) {
+  .why {
+    padding-top: var(--space-7);
+  }
+  .why .why__line + .why__line,
+  .why .why__heading + .why__line,
+  .why .why__video {
+    margin-top: var(--space-7);
+  }
+}
