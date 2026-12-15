@@ -33,7 +33,7 @@ input[type='checkbox'] {
 
 button {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   border: 0;
   border-radius: 6px;
   padding: 10px 18px;
@@ -41,6 +41,19 @@ button {
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+/* Buttons step on hover and settle on press. */
+button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+button:not(:disabled):active {
+  transform: translateY(0);
 }
 
 button:disabled {
@@ -69,7 +82,7 @@ button.modeBtn {
 
 .resolution {
   font-size: 16px;
-  color: #8f95a0;
+  color: var(--text-muted);
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }

@@ -3,9 +3,9 @@
   position: absolute;
   z-index: 4;
   max-width: 380px;
-  background: rgba(22, 23, 27, 0.96);
+  background: var(--surface-glass);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 14px 16px;
   color: var(--text);
   font-size: 16px;
