@@ -110,9 +110,25 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   inside the app, never sold or redistributed as components
   themselves. Adaptations beyond props/colours/sizing are disclosed in
   each file header and the commit message.
-- Section order: #welcome (scroll-expand), #why (prompt 2), #try-out
-  (the working app). Demo mode stays the default; the camera never
-  auto-starts.
+- Section order: #welcome (scroll-expand), #why (Scroll Float lines),
+  #demo-setup (prompt 3), #try-out (the working app). Demo mode stays
+  the default; the camera never auto-starts.
+- The Continue sequence: when the welcome expansion finishes, the
+  PaperTransition overlay mounts — a React Bits PaperCrumple sheet
+  ("press and hold to continue" inked on the paper). Holding crumples
+  it (the component's own interaction); release triggers the wrapper's
+  fall (~650 ms, exempt from the 400 ms cap like the crumple). While
+  covered the page jumps instantly to #why and unlocks scroll after
+  the fall. Quick taps are topped up to a minimum hold (PAPER_MIN_HOLD_MS
+  in src/ui/config.ts) so every tap completes; Escape, the overlay's
+  Continue button, a 20 s watchdog and any component error all exit
+  cleanly (error → straight smooth scroll). Under reduced motion the
+  overlay never mounts: the welcome's plain Continue scrolls straight
+  to #why. three.js loads only in the PaperCrumple chunk, warmed just
+  before the paper can appear — never on first page load.
+- A small "Scroll" hint fades in ~2.5 s after the reveal and hides on
+  the first scroll (src/ui/ScrollHint.tsx; prompt 3's skip button
+  mounts at the hook marked there).
 
 ## Working rules
 - Build only the stage I ask for, then stop.

@@ -1,0 +1,45 @@
+/* The scroll nudge: fixed near the bottom, a gentle breathing pulse
+   that fades in from nothing and loops seamlessly. */
+.scroll-hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(20px, env(safe-area-inset-bottom, 20px));
+  z-index: 70;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  opacity: 0;
+  pointer-events: none;
+  animation: scroll-hint-breathe 3.2s var(--ease-out) infinite;
+}
+
+@keyframes scroll-hint-breathe {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The reduced-motion block in App.css freezes animations; the hint
+   shows statically at a steady opacity instead. */
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint {
+    animation: none;
+    opacity: 0.8;
+  }
+}

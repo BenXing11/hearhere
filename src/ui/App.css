@@ -77,9 +77,9 @@ h3 {
   color: var(--text-faint);
 }
 
-/* Prompt 2's placeholder: an empty, quiet stretch of page. */
-.stub-why {
-  min-height: 40vh;
+/* Prompt 3's placeholder: an empty, quiet stretch of page. */
+.stub-demo-setup {
+  min-height: 20vh;
 }
 
 /* The working app, one screen of the page. */

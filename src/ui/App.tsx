@@ -1,11 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { controller } from './controller';
 import { Controls } from './Controls';
 import { DebugPanel } from './DebugPanel';
 import { DotGridBackground } from './DotGridBackground';
 import { ErrorBanner } from './ErrorBanner';
+import { PaperTransition } from './PaperTransition';
+import { ScrollHint } from './ScrollHint';
 import { Stage } from './Stage';
 import { Welcome } from './Welcome';
+import { Why } from './Why';
 import './App.css';
 
 /**
@@ -14,6 +17,8 @@ import './App.css';
  * handles are lent to the controller once, on mount.
  */
 export function App() {
+  const [paperActive, setPaperActive] = useState(false);
+  const [whyRevealed, setWhyRevealed] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const demoPage = useRef<HTMLImageElement>(null);
   const overlayCanvas = useRef<HTMLCanvasElement>(null);
@@ -34,9 +39,11 @@ export function App() {
     <>
       <DotGridBackground />
       <main className="page-main">
-        <Welcome />
-        {/* Prompt 2 fills this section ("why it's hard to test"). */}
-        <section id="why" className="stub-why" aria-label="Why HearHere" />
+        <Welcome continueHidden={paperActive} />
+        <Why />
+        {/* Prompt 3 fills this section: the demo-setup list and the skip
+            button. The id and stub stay ready for it. */}
+        <section id="demo-setup" className="stub-demo-setup" aria-label="Demo setup" />
         <section id="try-out" className="try-out">
           <header className="topbar">
             <h2 className="topbar__title">Try it out</h2>
@@ -54,6 +61,13 @@ export function App() {
           <DebugPanel />
         </section>
       </main>
+      <PaperTransition
+        onActiveChange={setPaperActive}
+        onReveal={() => {
+          setWhyRevealed(true);
+        }}
+      />
+      <ScrollHint show={whyRevealed} />
     </>
   );
 }
