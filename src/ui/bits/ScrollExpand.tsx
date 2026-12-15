@@ -11,6 +11,10 @@
  *   its line fade together in the title slot.
  * - the scroll listener attaches per-target (Window vs element) so the
  *   union type compiles under strict TypeScript; runtime is identical.
+ * - the ResizeObserver callback defers its layout writes to the next
+ *   animation frame, so the observer never re-fires inside its own
+ *   notification cycle (the "ResizeObserver loop" console error).
+ * - the unused ...rest spread prop was dropped.
  */
 'use client';
 
@@ -231,7 +235,9 @@ const ScrollExpand: React.FC<ScrollExpandProps> = ({
       root.addEventListener('scroll', onScroll, { passive: true });
     }
     window.addEventListener('resize', onResize);
-    const ro = new ResizeObserver(onResize);
+    // Layout writes move to the next frame: the observer must not
+    // re-trigger inside its own notification cycle.
+    const ro = new ResizeObserver(() => requestAnimationFrame(onResize));
     ro.observe(root);
 
     return () => {

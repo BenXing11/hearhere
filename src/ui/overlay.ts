@@ -40,7 +40,9 @@ export class VideoOverlay {
     if (!ctx) throw new Error('Canvas 2D is unavailable in this browser.');
     this.ctx = ctx;
     this.palette = readOverlayPalette();
-    this.observer = new ResizeObserver(() => this.sync());
+    // Layout writes are deferred to the next frame: an observer must
+    // never re-trigger inside its own notification cycle.
+    this.observer = new ResizeObserver(() => requestAnimationFrame(() => this.sync()));
     this.observer.observe(this.stage);
   }
 
