@@ -30,9 +30,9 @@ import './ControlPanel.css';
    button (locked on for the demo page, where the mouse is always the
    fingertip) for mouse-as-fingertip in camera mode.
 
-   Nothing stops pointerdown here on purpose: the PatternWaves background
+   Nothing stops pointerdown here on purpose: the GradientASCII background
    listens on window, so every press - rows, dropdown options, scan, the
-   frame's demo pill - ripples the waves at the pointer. */
+   frame's demo pill - sends a click wave through the glyphs at the pointer. */
 
 const ICON_PROPS = {
   width: 16,

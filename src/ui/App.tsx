@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import ControlPanel from './ControlPanel';
 import FoldText from './FoldText';
+import GradientASCII from './GradientASCII';
 import Lanyard from './Lanyard';
-import PatternWaves from './PatternWaves';
 import SpecularButton from './SpecularButton';
 import { Stage } from './Stage';
 import WarpText from './WarpText';
@@ -104,20 +104,9 @@ export function App() {
 
   return (
     <div className="pattern-page">
-      {/* reactbits PatternWaves configured wrapper. Only change: the demo's
-          fixed 600px height becomes the full viewport behind the shell. */}
-      <div style={{ width: '100%', height: '100%', position: 'relative' }}>
-        <PatternWaves
-          preset="silk"
-          color="#acd3f2"
-          backgroundColor="#000000"
-          fade="edges"
-          interactive
-          cursorSize={50}
-          cursorStrength={0.35}
-          speed={0.55}
-        />
-      </div>
+      {/* reactbits GradientASCII background at its supplied defaults, filling
+          the viewport behind the shell. */}
+      <GradientASCII />
       {/* Wordmark, top left. */}
       <div className="logo">
         <WarpText

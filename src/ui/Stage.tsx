@@ -105,8 +105,8 @@ export const Stage = memo(function Stage({
         </div>
       )}
 
-      {/* No stopPropagation on purpose: the PatternWaves background listens on
-          window, so toggling ripples the waves like every other press. */}
+      {/* No stopPropagation on purpose: the GradientASCII background listens
+          on window, so toggling sends a click wave like every other press. */}
       <button
         type="button"
         role="switch"
