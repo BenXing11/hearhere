@@ -298,7 +298,7 @@ const FoldText = ({
       measured = { width: box.width, height: box.height };
     };
 
-    const relax = (time: number, deltaTime: number) => {
+    const relax = (_time: number, deltaTime: number) => {
       const step = Math.min(deltaTime, 64) / 1000;
       let moving = false;
       pieces.forEach(piece => {

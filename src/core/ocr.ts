@@ -60,8 +60,6 @@ export function initOcr(onProgress: (progress: number) => void): Promise<void> {
 export interface ScanOutcome {
   words: WordRecord[];
   stats: ScanStats;
-  /** The image the winning pass read, upright. Debug preview material. */
-  processed: HTMLCanvasElement;
 }
 
 // One reusable offscreen buffer at camera resolution (processing, not presentation).
@@ -71,8 +69,7 @@ const grabCtx = grabCanvas.getContext('2d', { willReadFrequently: true });
 /**
  * A fresh canvas holding the preprocessed frame rotated clockwise by
  * quarterTurns. Fresh per call so the async worker can never see a
- * buffer we are about to redraw, and so the winner's image can be kept
- * as the debug preview.
+ * buffer we are about to redraw.
  */
 function drawRotated(quarterTurns: number): HTMLCanvasElement {
   const k = (((quarterTurns % 4) + 4) % 4);
@@ -239,6 +236,5 @@ export async function scanFrame(source: HTMLVideoElement | HTMLImageElement): Pr
       orientationQuarterTurns: win.quarterTurns,
       attempts: runs.length,
     },
-    processed: drawRotated(win.quarterTurns),
   };
 }

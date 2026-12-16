@@ -9,17 +9,17 @@ import {
   type PointingState,
 } from '../core/pointing';
 import { hasVoiceFor, initSpeech, speakExplanation, speakWord, unlockSpeech } from '../core/speech';
-import { createStore } from '../core/state';
+import { createStore, type SourceMode } from '../core/state';
 import type { AppState, FingertipSample, PointingFrame, WordRecord } from '../core/types';
 import {
   handVisible,
   initTracking,
   startTrackingLoop,
-  trackingDelegate,
   type TrackingLoop,
 } from '../core/tracking';
 import { languages } from '../../shared/languages.mjs';
 import type { CardModel, CardPlace } from './cardPlace';
+import { demoPageImage } from './demoPages';
 import { scanArmed } from './status';
 import { VideoOverlay } from './overlay';
 
@@ -37,7 +37,6 @@ export interface ControllerHosts {
   video: HTMLVideoElement;
   demoPage: HTMLImageElement;
   overlayCanvas: HTMLCanvasElement;
-  stage: HTMLElement;
   frame: HTMLElement;
 }
 
@@ -50,9 +49,15 @@ export interface CardView {
 /** The single app state store — core's, created once here. */
 export const store = createStore();
 
-/** Demo mode is the default (the deployed site never asks for a
- *  camera); anyone who switches to their camera stays switched. */
-type Mode = 'demo' | 'camera';
+const storedMode = (): SourceMode => {
+  const value = localStorage.getItem('hearhere.mode');
+  return value === 'camera' || value === 'off' ? value : 'demo';
+};
+
+const storedLanguage = (): string => {
+  const value = localStorage.getItem('hearhere.lang');
+  return languages.some((l) => l.id === value) ? (value as string) : languages[0].id;
+};
 
 export class Controller {
   private hosts: ControllerHosts | null = null;
@@ -60,18 +65,24 @@ export class Controller {
   private unsubscribeStore: (() => void) | null = null;
   private readonly removeListeners: (() => void)[] = [];
 
-  private mode: Mode = localStorage.getItem('hearhere.mode') === 'camera' ? 'camera' : 'demo';
-  private language: string = localStorage.getItem('hearhere.lang') ?? languages[0].id;
+  /* Three input states: the demo page (default, no permission asked), the
+     live camera, or the camera-off placeholder. Persisted across reloads. */
+  private mode: SourceMode = storedMode();
+  private language: string = storedLanguage();
   private currentStream: MediaStream | null = null;
   private requestedDeviceId: string | undefined;
   private trackingLoop: TrackingLoop | null = null;
   private trackingStarted = false;
+  /** Bumped by every camera start/stop so late opens can discard themselves. */
+  private cameraToken = 0;
+  /** Bumped by mode/language switches so late scans cannot land on a new source. */
+  private scanToken = 0;
 
   private pointing: PointingState = createPointingState();
   private lastFrame: PointingFrame | null = null;
   private speechActive = false;
-  private mouseMode = false; // debug checkbox, camera mode only
-  private trackingFps = 0;
+  /** Mouse as fingertip in camera mode (always on in demo mode). */
+  private mouseMode = localStorage.getItem('hearhere.mouse') === 'on';
 
   /** The current definition request; anything else makes it stale. */
   private defineToken = 0;
@@ -91,11 +102,11 @@ export class Controller {
   attach(hosts: ControllerHosts): () => void {
     if (this.hosts) return () => this.detach();
     this.hosts = hosts;
-    this.overlay = new VideoOverlay(hosts.stage, hosts.frame, hosts.video, hosts.overlayCanvas);
+    this.overlay = new VideoOverlay(hosts.frame, hosts.video, hosts.overlayCanvas);
 
     // Word boxes redraw from the store — React is not involved.
     this.unsubscribeStore = store.subscribe((snap) => {
-      this.overlay?.render(snap.words, snap.debug);
+      this.overlay?.render(snap.words);
     });
 
     const onMouseMove = (e: MouseEvent): void => this.handleFrameMouse(e.clientX, e.clientY);
@@ -131,6 +142,8 @@ export class Controller {
 
   /** Full teardown: camera, tracking, listeners, subscriptions. */
   detach(): void {
+    this.cameraToken += 1;
+    this.scanToken += 1;
     this.cancelDefine();
     this.stopTrackingLoop();
     this.currentStream?.getTracks().forEach((t) => t.stop());
@@ -145,27 +158,29 @@ export class Controller {
   }
 
   private boot(): void {
+    store.set({ mode: this.mode, language: this.language, mouse: this.mouseMode });
     initSpeech();
-    void initOcr((progress) => store.set({ ocrProgress: progress })).catch((err) => {
-      console.error('OCR engine failed to load', err);
-      store.set({
-        ocrProgress: null,
-        error: 'The OCR engine failed to load. It downloads once and then caches — check your connection and reload.',
+    void initOcr((progress) => store.set({ ocrProgress: progress }))
+      .then(() => store.set({ ocrProgress: null }))
+      .catch((err) => {
+        console.error('OCR engine failed to load', err);
+        store.set({
+          ocrProgress: null,
+          error: 'The OCR engine failed to load. It downloads once and then caches — check your connection and reload.',
+        });
       });
-    });
+    void this.refreshDevices();
     // Demo first: no camera permission is requested until the user switches.
     if (this.mode === 'camera') void this.startCamera();
-    else this.startDemo();
+    else if (this.mode === 'demo') this.startDemo();
+    else store.set({ mode: 'off', demo: false, state: 'idle' });
   }
 
   /* Actions (called by components) ------------------------------------------- */
 
-  scan(): void {
-    void this.runScan();
-  }
-
-  setDebug(on: boolean): void {
-    store.set({ debug: on });
+  /** Run a scan; resolves once the outcome is in the store. */
+  scan(): Promise<void> {
+    return this.runScan();
   }
 
   retry(): void {
@@ -176,34 +191,43 @@ export class Controller {
     void this.startCamera(deviceId);
   }
 
-  switchMode(): void {
-    if (this.mode === 'demo') {
-      this.mode = 'camera';
-      localStorage.setItem('hearhere.mode', this.mode);
-      void this.startCamera(this.requestedDeviceId);
-    } else {
-      this.startDemo();
+  /** Frame's Demo pill: on shows the demo page, off shows the placeholder. */
+  setDemo(on: boolean): void {
+    if (on) {
+      if (this.mode !== 'demo') this.startDemo();
+    } else if (this.mode === 'demo') {
+      this.showOff();
     }
   }
 
-  getLanguage(): string {
-    return this.language;
+  /** Panel's Camera row: on opens the webcam (leaving the demo page). */
+  setCamera(on: boolean): void {
+    if (on) void this.startCamera(this.requestedDeviceId);
+    else if (this.mode === 'camera') this.showOff();
   }
 
   setLanguage(id: string): void {
     if (!languages.some((l) => l.id === id)) return;
     this.language = id;
     localStorage.setItem('hearhere.lang', id);
-    // Resting on a word? Look it up again in the new language right away.
-    if (this.lastFrame && this.lastFrame.activeIndex !== null) {
+    store.set({ language: id });
+    if (this.mode === 'demo') {
+      // A different page: fresh pointing and a fresh scan needed.
+      this.loadDemoPage();
+    } else if (this.lastFrame && this.lastFrame.activeIndex !== null) {
+      // Resting on a word? Look it up again in the new language right away.
       void this.onDefine(this.lastFrame.activeIndex);
     }
   }
 
-  /** The debug mouse toggle (camera mode; the demo mouse is always on). */
-  setMouseMode(on: boolean): void {
+  /** Panel's Mouse row: mouse as fingertip in camera mode. */
+  setMouse(on: boolean): void {
     this.mouseMode = on;
-    if (!on) this.feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
+    localStorage.setItem('hearhere.mouse', on ? 'on' : 'off');
+    store.set({ mouse: on });
+    if (!on && this.mode === 'camera') {
+      this.feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
+    }
   }
 
   /* Card store ---------------------------------------------------------------- */
@@ -235,12 +259,17 @@ export class Controller {
     stillRadiusHeights: config.pointing.stillRadiusHeights,
   };
 
+  /** The mouse drives pointing on the demo page and when enabled on camera. */
+  private mouseActive(): boolean {
+    return this.mode === 'demo' || (this.mode === 'camera' && this.mouseMode);
+  }
+
   private frameWidth(): number {
     if (this.mode === 'demo') return this.hosts?.demoPage.naturalWidth ?? 0;
     return this.hosts?.video.videoWidth ?? 0;
   }
 
-  /** Feed one raw fingertip sample (hand or demo/debug mouse) through pointing. */
+  /** Feed one raw fingertip sample (hand or mouse) through pointing. */
   private feedPointing(sample: FingertipSample): void {
     const snap = store.get();
     const running: AppState[] = ['ready', 'hovering', 'committing', 'speaking', 'defining'];
@@ -255,26 +284,13 @@ export class Controller {
     );
     this.pointing = outcome.state;
     this.lastFrame = outcome.frame;
-    this.overlay?.renderPointing(outcome.frame, this.debugLine(outcome.frame));
+    this.overlay?.renderPointing(outcome.frame);
     if (outcome.state.activeIndex !== prevActive) this.cancelDefine(); // the word changed
     for (const ev of outcome.events) {
       if (ev.type === 'commit') this.onCommit(ev.index);
       else if (ev.type === 'define') void this.onDefine(ev.index);
     }
     this.syncPointingLabel();
-  }
-
-  private debugLine(frame: PointingFrame): string {
-    const parts = [
-      store.get().state,
-      `${this.trackingFps} fps`,
-      `${Math.round(frame.speed)} px/s`,
-      `dwell ${frame.dwellProgress.toFixed(2)}`,
-    ];
-    const delegate = trackingDelegate();
-    if (delegate) parts.push(delegate);
-    if (this.mouseMode || this.mode === 'demo') parts.push('mouse');
-    return parts.join(' · ');
   }
 
   private onCommit(index: number): void {
@@ -300,14 +316,13 @@ export class Controller {
 
   /** Where the card may sit, relative to the word's line, in CSS px. */
   private placeFor(word: WordRecord): CardPlace {
-    const frameRect = this.hosts?.frame.getBoundingClientRect();
     const lt = this.overlay?.mapCameraToFrame(word.box.x, word.box.y) ?? { x: 0, y: 0 };
     const rb =
       this.overlay?.mapCameraToFrame(word.box.x + word.box.w, word.box.y + word.box.h) ??
       { x: 0, y: 0 };
     return {
-      frameW: frameRect?.width ?? 0,
-      frameH: frameRect?.height ?? 0,
+      frameW: this.hosts?.frame.clientWidth ?? 0,
+      frameH: this.hosts?.frame.clientHeight ?? 0,
       lineTop: lt.y,
       lineBottom: rb.y,
       lineLeft: lt.x,
@@ -409,21 +424,62 @@ export class Controller {
 
   /* Camera and demo page ----------------------------------------------------- */
 
-  private async startCamera(deviceId?: string): Promise<void> {
-    this.requestedDeviceId = deviceId;
+  private stopStream(): void {
+    this.currentStream?.getTracks().forEach((t) => t.stop());
+    this.currentStream = null;
+    if (this.hosts) this.hosts.video.srcObject = null;
+  }
+
+  /** Camera-off placeholder: no source, nothing scanned, Scan disabled. */
+  private showOff(): void {
+    this.cameraToken += 1;
+    this.scanToken += 1;
+    this.mode = 'off';
+    localStorage.setItem('hearhere.mode', 'off');
     this.pointing = createPointingState();
+    this.overlay?.clearPointing();
+    this.lastFrame = null;
+    this.cancelDefine();
+    this.stopTrackingLoop();
+    this.stopStream();
+    store.set({
+      mode: 'off',
+      demo: false,
+      state: 'idle',
+      camera: null,
+      cameraId: null,
+      words: [],
+      scan: null,
+      error: null,
+    });
+  }
+
+  private async startCamera(deviceId?: string): Promise<void> {
+    const token = ++this.cameraToken;
+    this.scanToken += 1;
+    this.requestedDeviceId = deviceId;
+    this.mode = 'camera';
+    localStorage.setItem('hearhere.mode', 'camera');
+    this.pointing = createPointingState();
+    this.overlay?.clearPointing();
+    this.lastFrame = null;
     this.cancelDefine();
     store.set({
+      mode: 'camera',
+      demo: false,
       state: 'idle',
       error: null,
       camera: null,
+      cameraId: deviceId ?? null,
       words: [],
       scan: null,
-      processedFrame: null,
-      demo: false,
     });
     try {
       const cam = await openCamera(deviceId);
+      if (token !== this.cameraToken) {
+        cam.stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       // Keep the old stream running until the new one is ready, then swap.
       this.currentStream?.getTracks().forEach((t) => t.stop());
       this.currentStream = cam.stream;
@@ -440,13 +496,15 @@ export class Controller {
           width: cam.width,
           height: cam.height,
         },
+        cameraId: cam.deviceId,
       });
       void this.refreshDevices();
       void this.ensureTracking();
     } catch (err) {
-      this.currentStream = null;
-      if (this.hosts) this.hosts.video.srcObject = null;
-      store.set({ state: 'error', error: describeCameraError(err) });
+      if (token !== this.cameraToken) return;
+      // A previously live stream must not keep running behind the error.
+      this.stopStream();
+      store.set({ state: 'error', camera: null, error: describeCameraError(err) });
     }
   }
 
@@ -458,32 +516,45 @@ export class Controller {
     }
   }
 
-  /** Demo mode: the bundled sample page, the mouse as the fingertip. */
+  /** Demo mode: the bundled sample page for the language, mouse as fingertip. */
   private startDemo(): void {
+    this.cameraToken += 1;
+    this.scanToken += 1;
     this.mode = 'demo';
-    localStorage.setItem('hearhere.mode', this.mode);
+    localStorage.setItem('hearhere.mode', 'demo');
     this.pointing = createPointingState();
+    this.overlay?.clearPointing();
+    this.lastFrame = null;
     this.cancelDefine();
     this.stopTrackingLoop();
-    this.currentStream?.getTracks().forEach((t) => t.stop());
-    this.currentStream = null;
-    if (this.hosts) {
-      this.hosts.video.srcObject = null;
-      this.hosts.demoPage.src = '/demo/sample-page.png';
-    }
+    this.stopStream();
+    if (this.hosts) this.hosts.demoPage.src = demoPageImage(this.language);
     this.fitDemoImage();
     store.set({
-      state: 'live',
+      mode: 'demo',
       demo: true,
+      state: 'live',
       error: null,
       camera: null,
+      cameraId: null,
       words: [],
       scan: null,
-      processedFrame: null,
     });
   }
 
-  /** Fit the overlay to the demo image once it has real dimensions. */
+  /** Swap the demo page for the current language: fresh scan needed. */
+  private loadDemoPage(): void {
+    this.scanToken += 1;
+    this.pointing = createPointingState();
+    this.overlay?.clearPointing();
+    this.lastFrame = null;
+    this.cancelDefine();
+    if (this.hosts) this.hosts.demoPage.src = demoPageImage(this.language);
+    this.fitDemoImage();
+    store.set({ state: 'live', words: [], scan: null, error: null });
+  }
+
+  /** Fit the overlay canvas to the demo image once it has real dimensions. */
   private fitDemoImage(): void {
     const img = this.hosts?.demoPage;
     if (!img) return;
@@ -493,7 +564,9 @@ export class Controller {
     }
     img.addEventListener(
       'load',
-      () => this.overlay?.syncFromImage(img.naturalWidth, img.naturalHeight),
+      () => {
+        if (this.mode === 'demo') this.overlay?.syncFromImage(img.naturalWidth, img.naturalHeight);
+      },
       { once: true },
     );
   }
@@ -503,35 +576,36 @@ export class Controller {
   private async runScan(): Promise<void> {
     const snap = store.get();
     const armed: AppState[] = ['live', 'ready', 'hovering', 'committing', 'speaking', 'defining'];
-    if (!armed.includes(snap.state)) return;
+    if (!armed.includes(snap.state) || this.mode === 'off') return;
     unlockSpeech(); // the first Scan gesture also unlocks speechSynthesis
-    if (!snap.demo && handVisible(config.tracking.presenceHoldMs)) {
+    if (this.mode === 'camera' && !this.mouseMode && handVisible(config.tracking.presenceHoldMs)) {
       store.set({ error: 'A hand is in view — move it out of the camera, then press Scan.' });
       return;
     }
+    const sourceMode = this.mode;
+    const token = ++this.scanToken;
     store.set({ state: 'scanning', error: null });
     try {
-      await initOcr((progress) => store.set({ ocrProgress: progress }));
+      await initOcr((progress) => {
+        if (token === this.scanToken) store.set({ ocrProgress: progress });
+      });
+      if (token !== this.scanToken) return;
       store.set({ ocrProgress: null });
-      const source =
-        this.mode === 'demo' ? this.hosts?.demoPage : this.hosts?.video;
+      const source = sourceMode === 'demo' ? this.hosts?.demoPage : this.hosts?.video;
       if (!source) return;
       const outcome = await scanFrame(source);
-      this.pointing = createPointingState(); // fresh words, fresh pointing
+      if (token !== this.scanToken) return;
+      this.pointing = createPointingState();
+      this.overlay?.clearPointing(); // fresh words, fresh pointing
       this.cancelDefine();
-      store.set({
-        state: 'ready',
-        words: outcome.words,
-        scan: outcome.stats,
-        processedFrame: outcome.processed,
-      });
+      store.set({ state: 'ready', words: outcome.words, scan: outcome.stats });
     } catch (err) {
+      if (token !== this.scanToken) return;
       const message = err instanceof Error ? err.message : String(err);
       store.set({
         state: 'live',
         words: [],
         scan: null,
-        processedFrame: null,
         error: `Scan failed — ${message}. Hold the page flat under the camera and try again.`,
       });
     }
@@ -546,9 +620,7 @@ export class Controller {
       await initTracking();
       const video = this.hosts?.video;
       if (!video) return;
-      this.trackingLoop = startTrackingLoop(video, (sample) => this.onHandSample(sample), (fps) => {
-        this.trackingFps = fps;
-      });
+      this.trackingLoop = startTrackingLoop(video, (sample) => this.onHandSample(sample));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       store.set({
@@ -564,32 +636,36 @@ export class Controller {
   }
 
   private onHandSample(sample: FingertipSample): void {
-    if (this.mouseMode || this.mode === 'demo') return; // the mouse drives pointing instead
+    if (this.mode !== 'camera' || this.mouseMode) return; // the mouse drives pointing instead
     this.feedPointing(sample);
   }
 
   /* Input (native listeners, never React events) ------------------------------ */
 
   private handleFrameMouse(clientX: number, clientY: number): void {
-    if (!this.mouseMode && this.mode !== 'demo') return;
+    if (!this.mouseActive()) return;
     const p = this.overlay?.mapClientToCamera(clientX, clientY);
     if (p) this.feedPointing({ t: performance.now(), present: true, x: p.x, y: p.y });
+    else this.feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
   }
 
   private handleFrameLeave(): void {
-    if (this.mouseMode || this.mode === 'demo') {
+    if (this.mouseActive()) {
       this.feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
     }
   }
 
-  /** Spacebar scans, unless the user is operating a form control. */
+  /** Spacebar scans, unless the user is operating a control. */
   private onKeyDown(e: KeyboardEvent): void {
     if (e.code !== 'Space' || e.repeat) return;
     const target = e.target instanceof HTMLElement ? e.target : null;
     if (
       target &&
       (target.tagName === 'SELECT' ||
-        (target.tagName === 'INPUT' && target instanceof HTMLInputElement && target.type === 'checkbox'))
+        target.tagName === 'INPUT' ||
+        target.tagName === 'BUTTON' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable)
     ) {
       return;
     }

@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import { languages } from '../../shared/languages.mjs';
 import BlurText from './BlurText';
 import GlideSelect from './GlideSelect';
-import LatticeLoader from './LatticeLoader';
+import LatticeLoader, { type LatticeStatus } from './LatticeLoader';
 import Magnet from './Magnet';
 import ShinyText from './ShinyText';
-import { LANGUAGES, setCamera, setLanguage, setMouse, useDemoState } from './demoState';
+import { controller, store } from './controller';
+import { scanArmed } from './status';
 import './ControlPanel.css';
 
 /* Control panel in the gap right of the capture frame, positioned and styled
@@ -14,17 +16,19 @@ import './ControlPanel.css';
 
    The heading names the current mode (PROTOTYPE / DEMO) with ShinyText, and
    the line under it is the mode's instruction with BlurText - both from the
-   supplied reactbits sources, driven by the shared demo state. The mode name
-   is two stacked ShinyText layers that cross-fade on a toggle, and the block
-   is choreographed: the instruction line mounts only after the tagline above
-   the frame has unfolded (taglineDone gates it), and the shine starts only
-   when that line has finished appearing (subtitleDone unlocks it).
+   supplied reactbits sources, driven by the app store. The mode name is two
+   stacked ShinyText layers that cross-fade on a toggle, and the block is
+   choreographed: the instruction line mounts only after the tagline above the
+   frame has unfolded (taglineDone gates it), and the shine starts only when
+   that line has finished appearing (subtitleDone unlocks it).
 
    The three rows are one family: they share the GlideSelect trigger's skin
    (surface, radius, inset ring, hover tint, press scale). The language row IS
    a GlideSelect (its trigger is the whole row, the dropdown opens below);
-   the camera and mouse rows are single buttons with the switch as a visual,
-   so the whole row is the hit target. Only the language row drops down.
+   with one camera the Camera row is a switch button, and with several it
+   becomes a GlideSelect that also picks the device; the Mouse row is a switch
+   button (locked on for the demo page, where the mouse is always the
+   fingertip) for mouse-as-fingertip in camera mode.
 
    Nothing stops pointerdown here on purpose: the CursorGrid background
    listens on window, so every press - rows, dropdown options, scan, the
@@ -89,11 +93,15 @@ function SwitchRow({
   icon,
   label,
   on,
+  disabled = false,
+  hint,
   onToggle
 }: {
   icon: ReactNode;
   label: string;
   on: boolean;
+  disabled?: boolean;
+  hint?: string;
   onToggle: () => void;
 }) {
   // The whole row is the switch; the track is a visual only, so the row can
@@ -104,6 +112,8 @@ function SwitchRow({
       role="switch"
       aria-checked={on}
       className="panel-row"
+      disabled={disabled}
+      title={hint}
       onClick={onToggle}
     >
       {icon}
@@ -115,36 +125,65 @@ function SwitchRow({
   );
 }
 
-/* The pretend scan: the button is still a placeholder, but its loader below
-   is real theatre. A click runs "Scanning" for SCAN_MS, then settles by
-   whether the frame had a source at click time - the demo page or a camera
-   means done, an empty frame means error. Two full orbit cycles at the
-   configured step (8 units x 90ms x 1.2 scale = 864ms each). */
-type ScanStatus = 'idle' | 'working' | 'done' | 'error';
-const SCAN_MS = 1800;
+/* The scan loader is the real one now: Scan calls controller.scan() and the
+   LatticeLoader's status follows the store's scan outcome. Every click bumps
+   scanRun so the loader remounts and its timer restarts at zero without
+   replaying the wrapper's one-time entrance animation. Switching the input or
+   language parks it back at idle so no stale outcome lingers. */
+type ScanView = 'idle' | LatticeStatus;
 
 export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) {
-  const { mode, camera, language, mouse } = useDemoState();
-  const demo = mode === 'demo';
+  const snap = useSyncExternalStore(store.subscribe, store.get);
+  const demo = snap.mode === 'demo';
+  const cameraOn = snap.mode === 'camera';
   /* One-way latch: the heading's shine (and its glow) stays off until the
      instruction line below it has finished its blur-in. */
   const [subtitleDone, setSubtitleDone] = useState(false);
-  const [scan, setScan] = useState<ScanStatus>('idle');
-  // Bumped on every click so the loader remounts and its timer restarts at
-  // zero without replaying the wrapper's one-time entrance animation.
+  const [scan, setScan] = useState<ScanView>('idle');
   const [scanRun, setScanRun] = useState(0);
-  const scanTimer = useRef<number | undefined>(undefined);
+  const runRef = useRef(0);
+
+  // A new source or language means the last scan no longer describes it.
+  useEffect(() => {
+    runRef.current += 1;
+    setScan('idle');
+  }, [snap.mode, snap.language]);
 
   const startScan = () => {
-    clearTimeout(scanTimer.current);
-    const outcome: ScanStatus = demo || camera ? 'done' : 'error';
+    if (!scanArmed(store.get().state)) return;
+    const run = ++runRef.current;
     setScan('working');
-    setScanRun(run => run + 1);
-    scanTimer.current = setTimeout(() => setScan(outcome), SCAN_MS);
+    setScanRun(r => r + 1);
+    void controller.scan().then(() => {
+      if (runRef.current !== run) return;
+      const after = store.get();
+      setScan(after.error || after.state === 'error' ? 'error' : 'done');
+    });
   };
 
-  // Never leave a pending scan behind if the panel unmounts mid-run.
-  useEffect(() => () => clearTimeout(scanTimer.current), []);
+  const mouseOn = demo ? true : snap.mouse;
+  const multiCamera = snap.devices.length > 1;
+  const pendingCamera = cameraOn && !snap.camera;
+  const cameraValue = cameraOn
+    ? snap.camera?.deviceId ?? snap.cameraId ?? '__pending'
+    : 'off';
+  const cameraKnown =
+    snap.cameraId !== null && snap.devices.some(d => d.deviceId === snap.cameraId);
+  const cameraOptions = [
+    ...(pendingCamera && !cameraKnown
+      ? [
+          {
+            value: snap.cameraId ?? '__pending',
+            label: snap.state === 'error' ? 'Camera error' : 'Starting…'
+          }
+        ]
+      : []),
+    ...snap.devices.map((d, i) => ({
+      value: d.deviceId || `camera-${i}`,
+      label: d.label || `Camera ${i + 1}`
+    })),
+    { value: 'off', label: 'Off' }
+  ];
 
   return (
     <div className="panel">
@@ -207,7 +246,7 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
         <div className="panel-sub-slot">
           {taglineDone && (
             <BlurText
-              key={mode}
+              key={demo ? 'demo' : 'prototype'}
               text={
                 demo
                   ? 'Point with your cursor, hold still to hear it'
@@ -232,12 +271,45 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
       </div>
 
       <div className="panel-rows">
-        <SwitchRow
-          icon={<CameraIcon />}
-          label={`Camera: ${camera ? 'On' : 'Off'}`}
-          on={camera}
-          onToggle={() => setCamera(!camera)}
-        />
+        {multiCamera ? (
+          <GlideSelect
+            className="panel-select panel-select--camera"
+            lead={
+              <>
+                <CameraIcon />
+                <span className="panel-label">Camera</span>
+              </>
+            }
+            options={cameraOptions}
+            value={cameraValue}
+            onChange={value => {
+              if (value === '__pending' || value === cameraValue) return;
+              if (value === 'off') controller.setCamera(false);
+              else controller.selectCamera(value.startsWith('camera-') ? undefined : value);
+            }}
+            ariaLabel="Camera"
+            showTags={false}
+            accentColor="#9acbf2"
+            surfaceColor="#1c1c1f"
+            highlightColor="#303033"
+            textColor="#f5f5f5"
+            size="lg"
+            radius={12}
+            menuWidth={220}
+            placement="bottom"
+            align="left"
+            popDuration={190}
+            glideDuration={270}
+            rememberPosition={false}
+          />
+        ) : (
+          <SwitchRow
+            icon={<CameraIcon />}
+            label={`Camera: ${cameraOn ? 'On' : 'Off'}`}
+            on={cameraOn}
+            onToggle={() => controller.setCamera(!cameraOn)}
+          />
+        )}
 
         {/* The language row is a GlideSelect whose trigger fills the row; the
             lead prop carries the same icon + label as its two siblings. */}
@@ -249,9 +321,9 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
               <span className="panel-label">Language</span>
             </>
           }
-          options={LANGUAGES.map(l => ({ value: l.id, label: l.label }))}
-          value={language}
-          onChange={value => setLanguage(value)}
+          options={languages.map(l => ({ value: l.id, label: l.label }))}
+          value={snap.language}
+          onChange={value => controller.setLanguage(value)}
           ariaLabel="Language"
           showTags={false}
           accentColor="#9acbf2"
@@ -271,8 +343,14 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
         <SwitchRow
           icon={<MouseIcon />}
           label="Mouse"
-          on={mouse}
-          onToggle={() => setMouse(!mouse)}
+          on={mouseOn}
+          disabled={demo}
+          hint={
+            demo
+              ? 'The mouse is always the fingertip on the demo page'
+              : 'Let the mouse act as the fingertip instead of a hand'
+          }
+          onToggle={() => controller.setMouse(!snap.mouse)}
         />
       </div>
 
@@ -287,7 +365,12 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
         scale={1.02}
         spring={{ stiffness: 90, damping: 18, mass: 1 }}
       >
-        <button type="button" className="panel-scan" onClick={startScan}>
+        <button
+          type="button"
+          className="panel-scan"
+          disabled={!scanArmed(snap.state)}
+          onClick={startScan}
+        >
           <ScanIcon />
           Scan
         </button>
@@ -301,7 +384,11 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           <LatticeLoader
             key={scanRun}
             status={scan}
-            label="Scanning"
+            label={
+              scan === 'working' && snap.ocrProgress !== null
+                ? `Loading OCR ${Math.round(snap.ocrProgress * 100)}%`
+                : 'Scanning'
+            }
             doneLabel="Done"
             errorLabel="ERROR"
             pattern="orbit"

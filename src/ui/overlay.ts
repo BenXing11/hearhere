@@ -3,34 +3,32 @@ import { medianWordHeight } from '../core/pointing';
 import type { PointingFrame, WordRecord } from '../core/types';
 
 /**
- * Keeps the overlay canvas pixel-aligned with the live video at any
- * window size, including letterboxing: the frame div is sized to the
- * video's aspect ratio inside the stage, so video and canvas fill the
- * exact same rectangle. The canvas's intrinsic size is camera pixels, so
- * everything is drawn in camera-image coordinates — never mirrored, never
- * scaled by hand. Word boxes come from the store; fingertip, dwell and
- * hover styling come from pointing frames at video rate.
+ * Keeps the overlay canvas pixel-aligned with the live video (cover-fitted in
+ * the 16:9 frame) or the demo page image (contain-fitted) at any window size:
+ * the canvas keeps the content's pixel dimensions and is positioned/scaled
+ * over the frame exactly as the video/image is fitted. Everything is drawn in
+ * camera-image pixels — never mirrored, never scaled by hand. Word boxes come
+ * from the store; fingertip, dwell and hover styling come from pointing frames
+ * at video rate.
  */
 export class VideoOverlay {
-  private readonly stage: HTMLElement;
   private readonly frame: HTMLElement;
   private readonly video: HTMLVideoElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private words: WordRecord[] = [];
-  private debug = false;
-  /** camera px -> on-screen CSS px */
+  /** Camera px -> on-screen CSS px */
   private scale = 1;
   private medianH = 0;
   private pointing: PointingFrame | null = null;
-  private debugLine = '';
   /** Size of the content being fitted: the camera or the demo image. */
   private contentW = 0;
   private contentH = 0;
+  /** Camera fills the 16:9 frame (cover); the demo page is shown whole. */
+  private cover = false;
   private readonly observer: ResizeObserver;
 
-  constructor(stage: HTMLElement, frame: HTMLElement, video: HTMLVideoElement, canvas: HTMLCanvasElement) {
-    this.stage = stage;
+  constructor(frame: HTMLElement, video: HTMLVideoElement, canvas: HTMLCanvasElement) {
     this.frame = frame;
     this.video = video;
     this.canvas = canvas;
@@ -38,15 +36,15 @@ export class VideoOverlay {
     if (!ctx) throw new Error('Canvas 2D is unavailable in this browser.');
     this.ctx = ctx;
     this.observer = new ResizeObserver(() => this.sync());
-    this.observer.observe(this.stage);
+    this.observer.observe(this.frame);
   }
 
-  /** Stop observing the stage — called when the controller detaches. */
+  /** Stop observing the frame — called when the controller detaches. */
   dispose(): void {
     this.observer.disconnect();
   }
 
-  /** Re-read the video's delivered resolution and re-fit the frame. */
+  /** Re-read the video's delivered resolution and re-fit the canvas. */
   syncFromVideo(): void {
     const vw = this.video.videoWidth;
     const vh = this.video.videoHeight;
@@ -54,16 +52,18 @@ export class VideoOverlay {
       this.contentW = vw;
       this.contentH = vh;
     }
+    this.cover = true;
     this.applyContentSize();
     this.sync();
   }
 
-  /** Demo mode: fit to the bundled page image instead of the camera. */
+  /** Demo mode: fit the canvas to the bundled page image instead. */
   syncFromImage(w: number, h: number): void {
     if (w && h) {
       this.contentW = w;
       this.contentH = h;
     }
+    this.cover = false;
     this.applyContentSize();
     this.sync();
   }
@@ -75,13 +75,22 @@ export class VideoOverlay {
     this.syncFromVideo();
   }
 
-  /** Map camera-image pixels to CSS px inside the frame (for the card). */
+  /** Map camera-image pixels to CSS px inside the frame's padding box (for
+      the card): the card is absolutely positioned against that box. */
   mapCameraToFrame(x: number, y: number): { x: number; y: number } {
     const canvasRect = this.canvas.getBoundingClientRect();
     const frameRect = this.frame.getBoundingClientRect();
     return {
-      x: canvasRect.left - frameRect.left + (x / this.canvas.width) * canvasRect.width,
-      y: canvasRect.top - frameRect.top + (y / this.canvas.height) * canvasRect.height,
+      x:
+        canvasRect.left -
+        frameRect.left -
+        this.frame.clientLeft +
+        (x / this.canvas.width) * canvasRect.width,
+      y:
+        canvasRect.top -
+        frameRect.top -
+        this.frame.clientTop +
+        (y / this.canvas.height) * canvasRect.height,
     };
   }
 
@@ -96,45 +105,53 @@ export class VideoOverlay {
     }
   }
 
-  /** New words or debug flag from the store. */
-  render(words: WordRecord[], debug: boolean): void {
+  /** New words from the store. */
+  render(words: WordRecord[]): void {
     this.words = words;
-    this.debug = debug;
     this.medianH = medianWordHeight(words);
     this.draw();
   }
 
   /** Per-frame pointing data: fingertip dot, dwell ring, hover/commit. */
-  renderPointing(frame: PointingFrame, debugLine: string): void {
+  renderPointing(frame: PointingFrame): void {
     this.pointing = frame;
-    this.debugLine = debugLine;
     this.draw();
   }
 
-  /** Map a mouse position over the video to camera-image pixels. */
+  /** Drop the last fingertip/hover drawing when the input resets. */
+  clearPointing(): void {
+    this.pointing = null;
+    this.draw();
+  }
+
+  /** Map a mouse position over the frame to camera-image pixels. */
   mapClientToCamera(clientX: number, clientY: number): { x: number; y: number } | null {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
-    return {
-      x: ((clientX - rect.left) / rect.width) * this.canvas.width,
-      y: ((clientY - rect.top) / rect.height) * this.canvas.height,
-    };
+    const x = ((clientX - rect.left) / rect.width) * this.canvas.width;
+    const y = ((clientY - rect.top) / rect.height) * this.canvas.height;
+    if (x < 0 || y < 0 || x > this.canvas.width || y > this.canvas.height) return null;
+    return { x, y };
   }
 
   private sync(): void {
     const vw = this.contentW || this.video.videoWidth;
     const vh = this.contentH || this.video.videoHeight;
-    const sw = this.stage.clientWidth;
-    const sh = this.stage.clientHeight;
-    if (!vw || !vh || !sw || !sh) {
-      this.frame.style.width = '0px';
-      this.frame.style.height = '0px';
+    const fw = this.frame.clientWidth;
+    const fh = this.frame.clientHeight;
+    if (!vw || !vh || !fw || !fh) {
+      this.canvas.style.width = '0px';
+      this.canvas.style.height = '0px';
       return;
     }
-    const scale = Math.min(sw / vw, sh / vh);
+    const scale = this.cover ? Math.max(fw / vw, fh / vh) : Math.min(fw / vw, fh / vh);
     this.scale = scale;
-    this.frame.style.width = `${vw * scale}px`;
-    this.frame.style.height = `${vh * scale}px`;
+    const cssW = vw * scale;
+    const cssH = vh * scale;
+    this.canvas.style.width = `${cssW}px`;
+    this.canvas.style.height = `${cssH}px`;
+    this.canvas.style.left = `${(fw - cssW) / 2}px`;
+    this.canvas.style.top = `${(fh - cssH) / 2}px`;
     this.draw();
   }
 
@@ -148,8 +165,7 @@ export class VideoOverlay {
 
     // Word boxes: thin outline, thicker on hover, filled once committed.
     for (let i = 0; i < this.words.length; i++) {
-      const word = this.words[i];
-      const box = word.box;
+      const box = this.words[i].box;
       if (p && p.committedIndex === i) {
         this.ctx.fillStyle = 'rgba(255, 204, 0, 0.55)';
         this.ctx.fillRect(box.x, box.y, box.w, box.h);
@@ -165,16 +181,14 @@ export class VideoOverlay {
         this.ctx.strokeStyle = 'rgba(255, 204, 0, 0.95)';
         this.ctx.strokeRect(box.x, box.y, box.w, box.h);
       }
-      if (this.debug) this.drawLabel(word, lineWidth);
     }
 
     if (p && p.displayX !== null && p.displayY !== null) {
       this.drawFingertip(p, lineWidth);
     }
-    if (this.debug && this.debugLine) this.drawDebugLine();
   }
 
-  /** Fingertip dot, dwell-progress ring, and a debug crosshair. */
+  /** Fingertip dot and dwell-progress ring. */
   private drawFingertip(p: PointingFrame, lineWidth: number): void {
     if (p.displayX === null || p.displayY === null) return;
     const fx = p.displayX;
@@ -193,47 +207,5 @@ export class VideoOverlay {
       this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
       this.ctx.stroke();
     }
-
-    if (this.debug) {
-      const l = Math.max(this.medianH * 0.8, r * 2);
-      this.ctx.lineWidth = lineWidth;
-      this.ctx.strokeStyle = 'rgba(80, 220, 255, 0.9)';
-      this.ctx.beginPath();
-      this.ctx.moveTo(fx - l, fy);
-      this.ctx.lineTo(fx + l, fy);
-      this.ctx.moveTo(fx, fy - l);
-      this.ctx.lineTo(fx, fy + l);
-      this.ctx.stroke();
-    }
-  }
-
-  private drawLabel(word: WordRecord, lineWidth: number): void {
-    const fontSize = Math.max(9, word.box.h * config.overlay.debugFontRatio);
-    this.ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
-    this.ctx.textBaseline = 'bottom';
-    this.ctx.lineJoin = 'round';
-    const label = `${word.text} ${Math.round(word.confidence)}`;
-    // Above the box, unless that would fall off the top of the frame.
-    const y =
-      word.box.y - lineWidth > fontSize
-        ? word.box.y - lineWidth
-        : word.box.y + word.box.h + fontSize;
-    this.ctx.lineWidth = Math.max(2, fontSize / 5);
-    this.ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-    this.ctx.strokeText(label, word.box.x, y);
-    this.ctx.fillStyle = '#ffe14d';
-    this.ctx.fillText(label, word.box.x, y);
-  }
-
-  private drawDebugLine(): void {
-    const fontSize = Math.max(14, this.canvas.width / config.overlay.debugInfoFontDivisor);
-    this.ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
-    this.ctx.textBaseline = 'top';
-    this.ctx.lineJoin = 'round';
-    this.ctx.lineWidth = Math.max(2, fontSize / 5);
-    this.ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-    this.ctx.strokeText(this.debugLine, fontSize / 2, fontSize / 2);
-    this.ctx.fillStyle = '#ffe14d';
-    this.ctx.fillText(this.debugLine, fontSize / 2, fontSize / 2);
   }
 }

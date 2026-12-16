@@ -191,6 +191,14 @@
   z-index: 20;
 }
 
+/* The camera row sits above the language row; when its menu drops down it
+   crosses the language row, so an open select must paint above every sibling
+   row and menu. The language row's own menu opens below the mouse row and
+   scan button, which already sit below it. */
+.panel-select:has(.glide-select__menu[data-state='open']) {
+  z-index: 30;
+}
+
 .panel-select .glide-select__trigger {
   width: 100%;
   min-width: 0;

@@ -98,16 +98,7 @@ export const config = {
   overlay: {
     /** Word-box stroke width in on-screen CSS px (scaled to camera px). */
     strokeWidthPx: 2,
-    /** Debug label font size as a fraction of word-box height. */
-    debugFontRatio: 0.5,
     /** Dwell-progress ring radius in median word heights. */
     dwellRingHeights: 1.2,
-    /** Debug status line font = canvas width / this divisor. */
-    debugInfoFontDivisor: 56,
-  },
-
-  debug: {
-    /** Max on-screen width of the processed-frame preview, CSS px. */
-    previewMaxWidthPx: 480,
   },
 } as const;

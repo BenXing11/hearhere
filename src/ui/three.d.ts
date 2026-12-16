@@ -9,6 +9,7 @@
    internal plumbing never trips on nominal mismatches. The intro's tsc gate
    audits our own code; it does not need to audit the vendor component. */
 declare module 'three' {
+  export class Box3 { constructor(...args: any[]); [key: string]: any; }
   export class BufferAttribute { constructor(...args: any[]); [key: string]: any; }
   export class BufferGeometry { constructor(...args: any[]); [key: string]: any; }
   export class CanvasTexture { constructor(...args: any[]); [key: string]: any; }

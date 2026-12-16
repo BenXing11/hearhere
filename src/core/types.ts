@@ -46,7 +46,7 @@ export interface ScanStats {
   attempts: number;
 }
 
-/** One raw fingertip sample (from hand tracking or the debug mouse). */
+/** One raw fingertip sample (from hand tracking or the mouse). */
 export interface FingertipSample {
   /** performance.now(), ms. */
   t: number;

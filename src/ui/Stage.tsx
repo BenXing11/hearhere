@@ -1,45 +1,124 @@
-import { memo, useSyncExternalStore, type RefObject } from 'react';
-import { store } from './controller';
+import { memo, useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { controller, store } from './controller';
 import { ExplainCard } from './ExplainCard';
-import './Stage.css';
 
 interface StageProps {
   videoRef: RefObject<HTMLVideoElement | null>;
   demoRef: RefObject<HTMLImageElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  stageRef: RefObject<HTMLDivElement | null>;
   frameRef: RefObject<HTMLDivElement | null>;
 }
 
 /**
- * The stage: live video, demo image and the overlay canvas. These
- * elements mount once and are never re-created — the controller draws
- * on the canvas at frame rate and toggles `hidden` on input switches.
- * Memoized with stable ref props, so it re-renders only when the demo
- * flag flips, and even then just toggles attributes on the same nodes.
+ * The capture frame: a 16:9 box under the tagline, as wide as the tagline
+ * text. It holds the live video, the pre-scanned demo page, the overlay
+ * canvas, the definition card and the Demo pill. `video`, the demo image,
+ * the canvas and the frame itself mount once and are never re-created — the
+ * controller attaches to those nodes and writes to the canvas at frame rate.
+ * Only the demo page's fade and the status/error text re-render with the
+ * store.
  */
 export const Stage = memo(function Stage({
   videoRef,
   demoRef,
   canvasRef,
-  stageRef,
   frameRef,
 }: StageProps) {
-  const demo = useSyncExternalStore(store.subscribe, () => store.get().demo);
+  const snap = useSyncExternalStore(store.subscribe, store.get);
+  const demo = snap.demo;
+  const live = snap.mode === 'camera' && snap.camera !== null;
+  const starting = snap.mode === 'camera' && snap.camera === null && snap.state !== 'error';
+  const camError = snap.mode === 'camera' && snap.state === 'error';
+  const [ready, setReady] = useState(false);
+
+  /* The demo page fades in over the frame's black interior once loaded —
+     on first show and again whenever the language swaps the page. Resetting
+     data-ready and re-adding it on the next frame replays the CSS animation
+     even for a cached image. */
+  useEffect(() => {
+    if (!demo) {
+      setReady(false);
+      return undefined;
+    }
+    const img = demoRef.current;
+    if (!img) return undefined;
+    setReady(false);
+    let raf = 0;
+    if (img.complete && img.naturalWidth) {
+      raf = requestAnimationFrame(() => setReady(true));
+    }
+    return () => cancelAnimationFrame(raf);
+  }, [demo, snap.language, demoRef]);
+
+  const className = `camera-frame${live ? ' camera-frame--live' : ''}${
+    demo ? ' camera-frame--demo' : ''
+  }`;
+
   return (
-    <div id="stage" className="stage" ref={stageRef}>
-      <div id="frame" className="frame" ref={frameRef}>
-        <video id="video" autoPlay muted playsInline ref={videoRef} hidden={demo} />
-        <img
-          id="demoPage"
-          alt="Demo page"
-          draggable={false}
-          ref={demoRef}
-          hidden={!demo}
-        />
-        <canvas id="overlay" ref={canvasRef} />
-        <ExplainCard />
-      </div>
+    <div id="frame" className={className} ref={frameRef} role="region" aria-label="Capture frame">
+      <video
+        ref={videoRef}
+        className="camera-video"
+        muted
+        playsInline
+        autoPlay
+        aria-label="Camera preview"
+      />
+      <img
+        ref={demoRef}
+        className="camera-demo"
+        alt="Pre-scanned sample page"
+        draggable={false}
+        data-ready={ready ? '' : undefined}
+        onLoad={() => {
+          if (demo) setReady(true);
+        }}
+      />
+      <canvas id="overlay" ref={canvasRef} aria-hidden="true" />
+      <ExplainCard />
+
+      {!demo && !live && (
+        <div
+          className={`camera-status${camError ? ' camera-status--error' : ''}`}
+          role={camError ? 'alert' : 'status'}
+        >
+          {starting && <span>Starting camera…</span>}
+          {snap.mode === 'off' && <span>Camera off</span>}
+          {camError && (
+            <>
+              <span>{snap.error}</span>
+              <button
+                type="button"
+                className="camera-retry"
+                onClick={() => controller.retry()}
+              >
+                Try again
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {(demo || live) && snap.error && (
+        <div className="frame-error" role="alert">
+          {snap.error}
+        </div>
+      )}
+
+      {/* No stopPropagation on purpose: the CursorGrid background listens on
+          window, so toggling pulses the grid like every other press. */}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={demo}
+        className="frame-toggle"
+        onClick={() => controller.setDemo(!demo)}
+      >
+        <span className="frame-toggle-track" aria-hidden="true">
+          <span className="frame-toggle-knob" />
+        </span>
+        Demo
+      </button>
     </div>
   );
 });
