@@ -192,17 +192,17 @@ export function App() {
               <SpecularButton
                 size="lg"
                 radius={18}
-                tint="#1c1c1f"
-                tintOpacity={1}
+                tint="#ffffff"
+                tintOpacity={0.04}
                 textColor="#f5f5f5"
                 lineColor="#ffffff"
                 baseColor="#525252"
                 intensity={1}
-                idleIntensity={0.9}
+                idleIntensity={0.35}
                 shineSize={40}
                 shineFade={81}
                 thickness={0.5}
-                glow={2.4}
+                glow={1}
                 followMouse={false}
                 proximity={250}
                 onClick={dismissBuiltBy}

@@ -216,21 +216,22 @@
   color: #a2a5ac;
 }
 
-/* Scan row: the cyan button no longer spans the panel - it takes a fixed
-   share of the row and the outcome loader fills the rest, to its right,
-   vertically centred. Dark ink on cyan. The Magnet wrapper adds the pointer
-   pull; colour, font, height and the centred icon+label are unchanged. The
+/* Scan row: the cyan button takes a fixed share of the row and the loader
+   gets its own button box in the rest, to its right. Both are 50px tall so
+   they share top/bottom edges with the three rows above. Dark ink on cyan.
+   The Magnet wrapper adds only the vertical pointer pull (axis="y" in the
+   JSX); colour, font, height and the centred icon+label are unchanged. The
    row-to-scan gap lives on the row (margin on the inner button would
    collapse through Magnet's divs). */
 .panel-scan-row {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 10px;
   margin-top: 23px;
 }
 
 .panel-scan-magnet {
-  flex: 0 0 38%;
+  flex: 0 0 35%;
   min-width: 0;
 }
 
@@ -240,7 +241,7 @@
   justify-content: center;
   gap: 10px;
   width: 100%;
-  height: 44px;
+  height: 50px;
   box-sizing: border-box;
   border: none;
   border-radius: 8px;
@@ -266,19 +267,30 @@
   outline-offset: 2px;
 }
 
-/* Scan outcome loader (LatticeLoader): the slot right of the button - it is
-   always laid out, holding the static "No Scan yet" lattice until the first
-   scan. The live loader mounts gently when an outcome starts showing - a
-   260ms fade plus a small rise, played once per idle -> outcome transition.
-   The slot's grey is the dots' colour; the status word, its timer and the
-   dots' halo are restyled just below, and the done/error marks keep the
-   configured green and red. */
+/* Loader box (LatticeLoader's host): same button skin as the three rows
+   above - surface #1c1c1f, radius 12, inset highlight ring + drop shadow -
+   filling the rest of the scan row so its right edge is flush with theirs.
+   The loader itself is centred in the box, h and v. Before the first scan
+   the slot holds the static white "No Scan yet" lattice (no glow, no timer);
+   the live loader mounts gently when an outcome starts showing - a 260ms
+   fade plus a small rise - and the done/error marks keep their green/red. */
 .panel-loader {
   flex: 1 1 auto;
   min-width: 0;
+  height: 50px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: #1c1c1f;
   color: #adb0b9;
+  box-shadow:
+    inset 0 0 0 1px rgba(245, 245, 245, 0.08),
+    inset 0 2px 1px -1px rgba(255, 255, 255, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 3px 8px rgba(0, 0, 0, 0.04);
 }
 
 .panel-loader-live {

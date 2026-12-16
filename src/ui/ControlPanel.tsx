@@ -356,14 +356,16 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
         />
       </div>
 
-      {/* Scan keeps its colour, font and centred icon+label; the Magnet only
-          adds the springy pull toward the pointer. The button now takes a
-          fixed share of one row and the outcome loader sits in the rest, to
-          its right, vertically centred, so the panel no longer grows under
-          the button. */}
+      {/* Scan row: the cyan button takes a fixed share of the row and the
+          outcome loader gets its own button box in the rest, to its right.
+          The Magnet adds only a vertical pull (axis="y" removes sideways
+          drift); colour, font and the centred icon+label are unchanged. The
+          row-to-scan gap lives on the row (margin on the inner button would
+          collapse through Magnet's divs). */}
       <div className="panel-scan-row">
         <Magnet
           className="panel-scan-magnet"
+          axis="y"
           padding={120}
           magnetStrength={10}
           maxOffset={12}
@@ -381,12 +383,14 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           </button>
         </Magnet>
 
-        {/* The loader slot is always laid out. Until the first scan it holds
-            a static "No Scan yet" lattice - frozen squares, no glow, no
-            timer. After that first click it behaves as always: mounted while
-            a scan's outcome is showing (the wrapper's one-time entrance
-            plays on each idle -> outcome transition), re-keyed per run so
-            the timer restarts at zero without replaying that entrance. */}
+        {/* The loader box is always laid out - the same button skin as the
+            three rows above, its right edge flush with theirs. Until the
+            first scan it holds a static white "No Scan yet" lattice (frozen
+            squares, no glow, no timer). After that first click it behaves as
+            always: the live loader is centred in the box while an outcome is
+            showing (re-keyed per run so the timer restarts at zero without
+            replaying the entrance), and an input/language switch parks the
+            box empty again. */}
         <div className="panel-loader">
           {scan === 'idle' ? (
             scanRun === 0 ? (
@@ -396,10 +400,11 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
                 pattern="orbit"
                 grid={3}
                 shape="square"
+                color="#ffffff"
                 cellSize={5}
                 gap={2}
-                fontSize={12}
-                idleOpacity={0.15}
+                fontSize={11.5}
+                idleOpacity={1}
                 showTimer={false}
               />
             ) : null
@@ -422,7 +427,7 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
                 errorColor="#ef4444"
                 cellSize={5}
                 gap={2}
-                fontSize={12}
+                fontSize={11.5}
                 step={90}
                 idleOpacity={0.15}
                 glow
