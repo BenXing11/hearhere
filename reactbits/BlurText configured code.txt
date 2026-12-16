@@ -1,0 +1,21 @@
+import BlurText from "./BlurText";
+
+const handleAnimationComplete = () => {
+  console.log('Animation completed!');
+};
+
+<BlurText
+  text="Isn't this so cool?!"
+  effect="tilt"
+  animateBy="words"
+  direction="bottom"
+  staggerFrom="start"
+  trigger="view"
+  delay={40}
+  stepDuration={0.45}
+  blur={8}
+  distance={25}
+  onAnimationComplete={handleAnimationComplete}
+  className="text-2xl mb-8"
+  fromColor="#1a85d9"
+/>

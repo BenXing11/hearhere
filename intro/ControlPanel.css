@@ -1,0 +1,296 @@
+/* Control panel: positioned from "buttons planned.png" (a 1280-wide page).
+   The panel is an absolute child of .tagline, so its top reuses the capture
+   frame's own offset (tagline height + 24px + descender room) and its left is
+   one page gutter right of the frame. Width is the mockup's 345px, clamped so
+   it can never overrun the page edge on narrower windows (it becomes ~306px
+   at 1024). The stage is pointer-events: none, so the controls opt back in.
+
+   The three rows are one button family and share the GlideSelect trigger's
+   skin: surface #1c1c1f, radius 12, the trigger's inset ring + drop shadow,
+   hover tint (highlight over surface), press scale(0.97). Only the language
+   row is a GlideSelect; its trigger fills the row and its menu drops below. */
+
+.panel {
+  position: absolute;
+  /* The +3px optical nudge puts the heading's ink 8px below the frame's top
+     edge, exactly as measured in the mockup (line-height 1 lets the caps sit
+     a touch high on their own). */
+  top: calc(100% + 24px + 0.2 * clamp(0.4rem, 1.8vw, 1.9rem) + 3px);
+  left: calc(100% + clamp(16px, 2.4vw, 36px));
+  width: min(
+    345px,
+    calc(
+      100vw - (clamp(16px, 2.4vw, 36px) + 0.41 * clamp(2.5rem, 7.2vw, 7rem)) -
+        100% - 2 * clamp(16px, 2.4vw, 36px)
+    )
+  );
+  z-index: 2;
+}
+
+.panel button,
+.panel-heading,
+.panel .glide-select__menu {
+  pointer-events: auto;
+}
+
+/* Heading block: the mode name (two stacked ShinyText layers) plus the
+   instruction line under it. */
+.panel-heading {
+  color: #f0f1f3;
+}
+
+/* Mode-name cross-fade: both words live in the same grid cell, so a toggle
+   never reflows the panel. The inactive layer fades out under a slight blur
+   and is hit-transparent (both instances track the pointer). */
+.panel-title-swap {
+  display: grid;
+}
+
+.panel-title-layer {
+  grid-area: 1 / 1;
+  transition:
+    opacity 200ms ease,
+    filter 200ms ease;
+}
+
+.panel-title-layer:not([data-active]) {
+  opacity: 0;
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+.panel-title {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+/* Instruction line under the heading (BlurText). The slot owns the line's
+   gap and minimum height, so the space exists from the first frame - the
+   text itself mounts only after the tagline has finished unfolding.
+   Line-height 1.2 matches the mockup's line box, so the row buttons land at
+   the mockup's offsets. It may wrap to a second line on narrow windows. */
+.panel-sub-slot {
+  margin: 5px 0 0;
+  min-height: 17px;
+}
+
+.panel-sub {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  min-height: 17px;
+}
+
+/* Three row buttons, 13px apart, 16px under the heading block. */
+.panel-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  margin-top: 16px;
+}
+
+/* Camera and mouse rows: the whole row is the switch (the track below is a
+   visual). The skin is the GlideSelect trigger's, so all three rows read as
+   one family. */
+.panel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 50px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: none;
+  border-radius: 12px;
+  background: #1c1c1f;
+  color: #adb0b9;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(245, 245, 245, 0.08),
+    inset 0 2px 1px -1px rgba(255, 255, 255, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 3px 8px rgba(0, 0, 0, 0.04);
+  transition:
+    background-color 100ms ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.panel-row:hover {
+  background: #282a2c;
+}
+
+.panel-row:active {
+  transform: scale(0.97);
+}
+
+.panel-row:focus-visible {
+  outline: 1.5px solid rgba(245, 245, 245, 0.45);
+  outline-offset: 3px;
+}
+
+.panel-row svg {
+  flex: 0 0 auto;
+}
+
+.panel-label {
+  color: #f5f5f5;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Switch track: a visual inside the row button (the row itself is the
+   switch), 36x18 with a 14px knob and a 2px inset, right-aligned. */
+.panel-row .panel-switch-track {
+  position: relative;
+  display: block;
+  margin-left: auto;
+  width: 36px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(157, 172, 193, 0.25);
+  transition: background 0.2s ease;
+}
+
+.panel-row .panel-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f0f1f3;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.panel-row[aria-checked='true'] .panel-switch-track {
+  background: rgba(46, 220, 254, 0.4);
+}
+
+.panel-row[aria-checked='true'] .panel-switch-knob {
+  transform: translateX(18px);
+  background: #2edcfe;
+}
+
+/* Language row: the GlideSelect root fills the row and its trigger IS the
+   row button. z-index keeps the open menu above the mouse row and the scan
+   button (their :active transform would otherwise stack above it). The
+   trigger keeps its own hover/press/focus behaviour from GlideSelect.css -
+   same surface, same highlight, same scale. */
+.panel-select {
+  display: block;
+  width: 100%;
+  z-index: 20;
+}
+
+.panel-select .glide-select__trigger {
+  width: 100%;
+  min-width: 0;
+  height: 50px;
+  gap: 10px;
+  padding: 0 16px;
+  border-radius: 12px;
+}
+
+/* The selected language value sits at the right, next to the chevron; the
+   lead (icon + "Language") stays left. */
+.panel-select .glide-select__label {
+  margin-left: auto;
+  color: #a2a5ac;
+}
+
+/* Scan: full-width cyan button, 23px under the rows. Dark ink on cyan.
+   The Magnet wrapper adds the pointer pull; colour, font, height and the
+   centred icon+label are unchanged. The row-to-scan gap lives on the wrapper
+   (margin on the inner button would collapse through Magnet's divs). */
+.panel-scan-magnet {
+  margin-top: 23px;
+}
+
+.panel-scan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 8px;
+  background: #2edcfe;
+  color: #00202a;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.panel-scan:hover {
+  filter: brightness(1.08);
+}
+
+.panel-scan:active {
+  filter: brightness(0.95);
+}
+
+.panel-scan:focus-visible {
+  outline: 2px solid #9dacc1;
+  outline-offset: 2px;
+}
+
+/* Scan outcome loader (LatticeLoader): appears only after the first scan,
+   gently - a 260ms fade plus a small rise, played once because the wrapper
+   stays mounted from then on. Centred under the button, 18px below it. The
+   wrapper's grey is the dots' colour; the status word, its timer and the
+   dots' halo are restyled just below, and the done/error marks keep the
+   configured green and red. */
+.panel-loader {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+  color: #adb0b9;
+  animation: panel-loader-in 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes panel-loader-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* Loader polish, panel-scoped so the component's own CSS stays as supplied:
+   the status word is pure white, the timer one step dimmer than it, and the
+   halo around the running dots is wider and whiter than the configured grey
+   one. The done/error marks keep their configured green and red glow. */
+.panel-loader .lattice-loader__text {
+  color: #ffffff;
+}
+
+.panel-loader .lattice-loader__timer {
+  color: rgba(255, 255, 255, 0.78);
+  opacity: 1;
+}
+
+.panel-loader .lattice-loader[data-glow] .lattice-loader__run .lattice-loader__cell:not([data-hole]) {
+  box-shadow: 0 0 calc(var(--ll-cell) * 1.7) calc(var(--ll-cell) * 0.2) rgba(240, 241, 243, 0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-loader {
+    animation: none;
+  }
+
+  .panel-title-layer {
+    transition: none;
+  }
+}

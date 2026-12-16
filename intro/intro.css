@@ -1,0 +1,372 @@
+/* Isolated intro entry. Values written as literals on purpose: this entry
+   must not import anything from the app (src/, tokens.css, etc.). */
+
+/* Supplied script face, kept for later use. Copied into intro/public so Vite
+   serves it at the root. */
+@font-face {
+  font-family: 'Brittany Signature';
+  src: url('/BrittanySignature.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* The page is a single fixed screen: nothing scrolls. */
+html,
+body {
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  background: #000;
+  color: #f0f1f3;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* The page and its CursorGrid reveal are shown immediately; the old
+   StrokeText intro layer is gone. */
+
+/* Page: the reactive background plus the two foreground pieces (wordmark,
+   tagline), filling the viewport. */
+.pattern-page {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: #000;
+}
+
+/* Wordmark: top-left, close to the edges. The box is 4.7em of the same clamp
+   used by WarpText's fontSize prop, so it tracks the word's actual size at
+   every viewport; height is 1.45em (set inline) so the word sits just inside
+   its gutter on both axes. min-height: 0 overrides the component's 220px. */
+.logo {
+  position: absolute;
+  top: clamp(16px, 2.4vw, 36px);
+  left: clamp(16px, 2.4vw, 36px);
+  z-index: 2;
+}
+
+.logo .warp-text {
+  width: 4.7em;
+  min-height: 0;
+  font-size: clamp(2.5rem, 7.2vw, 7rem);
+}
+
+/* Two-column stage: left column is exactly as wide as the tagline
+   (padding-left = page gutter + 0.41 x the wordmark font size, i.e. WarpText's
+   own left padding inside its 4.7em box, which makes the tagline's first
+   glyph line up vertically with the "H" of "HearHere" - measured: both at
+   x = 77 at 1440). Because the column ends at the tagline's right edge, it
+   also ends at the capture frame's right edge; the right-hand column's top
+   strip holds the lanyard (see .lanyard-slot below) and the control panel is
+   an absolute child of .tagline instead (see ControlPanel.css).
+   Pointer events pass through the stage except on the frame's switch, the
+   error-state retry button, the control panel and the lanyard's strip, so
+   the CursorGrid background and the WarpText lens keep receiving the
+   mouse. */
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.lead {
+  flex: 0 0 auto;
+  padding-left: calc(
+    clamp(16px, 2.4vw, 36px) + 0.41 * clamp(2.5rem, 7.2vw, 7rem)
+  );
+}
+
+/* Tagline tucked under the wordmark.
+   Top: wordmark glyph bottom sits 1.01 x wordmark font size below the top
+   gutter; then a gap of 0.12 x wordmark font size, minus the tagline's own
+   leading above its caps (0.2 x tagline font size). Relative offset from the
+   top of the stage (which starts at the page top).
+   max-content: the box is exactly the text's width, so .lead stops at the
+   camera frame's right edge. nowrap keeps the whole sentence on one straight
+   line. */
+.tagline {
+  position: relative;
+  top: calc(
+    clamp(16px, 2.4vw, 36px) + 1.13 * clamp(2.5rem, 7.2vw, 7rem) -
+      0.2 * clamp(0.4rem, 1.8vw, 1.9rem)
+  );
+  width: max-content;
+  white-space: nowrap;
+}
+
+.tagline .fold-text {
+  white-space: nowrap;
+}
+
+/* Capture frame: a 16:9 frame directly under the tagline, the same width as
+   the tagline text (absolute child of .tagline, so it does not feed back into
+   the shrink-to-fit width). Top clears the text box plus its descenders and a
+   gap. It shows the pre-scanned demo page (object-fit: contain, so the whole
+   page is visible inside 16:9) or the webcam (object-fit: cover: a 4:3 feed
+   gets its top and bottom cropped rather than letterboxed), never mirrored.
+   Until one of them is on, the frame shows its dark placeholder with a short
+   status line.
+
+   The interior is opaque on purpose: the CursorGrid background keeps running
+   (clicks still pulse it) but is never visible through the frame - not around
+   the demo page's letterboxing and not behind the camera-off placeholder. The
+   border is the same grey tint that translucent ring composites to over
+   black, so it looks identical on the opaque interior. */
+.camera-frame {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 24px + 0.2 * clamp(0.4rem, 1.8vw, 1.9rem));
+  aspect-ratio: 16 / 9;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 7px solid #16181b;
+  border-radius: 6px;
+  background: #000;
+  overflow: hidden;
+}
+
+.camera-frame .camera-video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.camera-frame--live .camera-video {
+  opacity: 1;
+}
+
+/* Pre-scanned demo page: the whole A4 page stays visible (contain), never
+   cropped or mirrored. No background of its own - the letterboxing either
+   side of a portrait page shows the frame's opaque black interior, which
+   also keeps the background grid out.
+
+   It appears gently: the image mounts fully transparent (opacity 0) and
+   fades in over 220ms once it has loaded - both when the frame's Demo pill
+   switches the page on and when the language picker swaps it (the img is
+   keyed by language, so a switch remounts it and the fade replays over
+   black). An animation rather than a transition, so a cached image that
+   loads before the first paint still fades. */
+.camera-frame .camera-demo {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  opacity: 0;
+}
+
+.camera-frame .camera-demo[data-ready] {
+  opacity: 1;
+  animation: camera-demo-in 220ms ease-out both;
+}
+
+@keyframes camera-demo-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.camera-frame .camera-status {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 34em;
+  padding: 0 24px;
+  color: #9dacc1;
+  font-size: clamp(0.75rem, 1.05vw, 1rem);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.camera-frame .camera-retry {
+  font: inherit;
+  color: #f0f1f3;
+  background: rgba(157, 172, 193, 0.12);
+  border: 1px solid rgba(157, 172, 193, 0.35);
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.camera-frame .camera-retry:hover {
+  background: rgba(157, 172, 193, 0.2);
+}
+
+.camera-frame .camera-retry:focus-visible {
+  outline: 2px solid #9dacc1;
+  outline-offset: 2px;
+}
+
+/* Demo switch, laid over the top-right corner inside the frame. Toggling it
+   swaps the frame between the pre-scanned demo page and the prototype's
+   camera/placeholder; the control panel's Camera row drives the webcam. Only
+   the switch (and the error-state retry button) takes pointer events, since
+   the stage is click-through for the grid. */
+.camera-frame .frame-toggle {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: clamp(0.7rem, 0.9vw, 0.85rem);
+  line-height: 1;
+  color: #9dacc1;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(157, 172, 193, 0.3);
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.camera-frame .frame-toggle:hover {
+  border-color: rgba(157, 172, 193, 0.55);
+}
+
+.camera-frame .frame-toggle:focus-visible {
+  outline: 2px solid #9dacc1;
+  outline-offset: 2px;
+}
+
+.camera-frame .frame-toggle-track {
+  position: relative;
+  display: block;
+  width: 26px;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(157, 172, 193, 0.25);
+  transition: background 0.2s ease;
+}
+
+.camera-frame .frame-toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #9dacc1;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.camera-frame .frame-toggle[aria-checked='true'] .frame-toggle-track {
+  background: rgba(157, 172, 193, 0.55);
+}
+
+.camera-frame .frame-toggle[aria-checked='true'] .frame-toggle-knob {
+  transform: translateX(12px);
+  background: #f0f1f3;
+}
+
+/* Holo card slot (parked for now â€” the card is not mounted in Intro.tsx):
+   the second stage column, i.e. exactly the gap between the camera frame's
+   right edge and the page's right edge. The card is centred horizontally in
+   the gap at every desktop width.
+   Top: 81px matches the drop the lanyard card used to hang at â€” on the 600px
+   lanyard canvas its rope drop was 600 x mix(0.12, 0.42, 0.05) = 81px â€” so
+   the logo sits at the same vertical distance from the top edge. Its own
+   max-width keeps it inside the column on narrow desktops. Only the card
+   itself takes pointer events (for the tilt and foil shine); the empty column
+   stays click-through to the waves. */
+.holo-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 81px;
+}
+
+.holo-slot .holo-card {
+  pointer-events: auto;
+}
+
+/* Lanyard column: starts at the camera frame's right edge. The top strip
+   (--strip-h, same calc as the panel's own top offset) is where the card
+   rests clear of the panel; below it the column keeps going for
+   --lanyard-reach so the card can be dragged down over the panel's heading
+   and rows. The reach ends around the Mouse row's bottom edge, so the
+   furthest pull parks the card at that button instead of reaching Scan. The
+   canvas is clipped to the card, ring, clamp and strap every frame by
+   Lanyard itself, so the column itself takes no pointer events: only the
+   visible card/strap area of the canvas does, and the panel stays clickable
+   everywhere else. */
+.lanyard-slot {
+  --strip-h: calc(
+    clamp(16px, 2.4vw, 36px) + 1.13 * clamp(2.5rem, 7.2vw, 7rem) +
+      0.95 * clamp(0.4rem, 1.8vw, 1.9rem) + 27px
+  );
+  --lanyard-rise: 14px;
+  /* The pull stop still lands around the Mouse row's bottom edge, but the
+     canvas (and with it its clipped bottom edge) runs 24px further down than
+     that stop, so a card that swings a little past the limit stays in view.
+     PULL_BOTTOM_SLACK in Lanyard.tsx matches that extra 24px. */
+  --lanyard-reach: 274px;
+  position: relative;
+  z-index: 3;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: flex-start;
+  /* Start the canvas a little above the page so the strap enters from off
+     screen and the card can use the freed strip space; it now rests with a
+     clamp/rope fringe still visible. The rest size is solved from the
+     measured strip/canvas heights in Intro.tsx. */
+  margin-top: calc(-1 * var(--lanyard-rise));
+  height: calc(var(--strip-h) + var(--lanyard-rise) + var(--lanyard-reach));
+  padding-right: clamp(16px, 2.4vw, 36px);
+  pointer-events: none;
+}
+
+/* The drawing surface spans the whole column between the camera frame's
+   right edge and the page gutter, so the card can be pulled across the full
+   width of the panel below (not just its right-hand side) on every viewport.
+   With the right anchor (card centre at 80% of the view) the resting card
+   still hangs close to the page's right edge, with swing room on both sides.
+   Only the canvas opts back into pointer events; its clip region is kept
+   tight around the card by Lanyard.tsx. */
+.lanyard-slot .lanyard {
+  width: 100%;
+}
+
+.lanyard-slot .lanyard-canvas {
+  pointer-events: auto;
+}
+
+/* The demo page appears without its fade when the visitor asks for less
+   motion. The Lanyard already skips its own drop-in for reduced motion in
+   its component code. */
+@media (prefers-reduced-motion: reduce) {
+  .camera-frame .camera-demo[data-ready] {
+    animation: none;
+    opacity: 1;
+  }
+}

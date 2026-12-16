@@ -1,0 +1,10 @@
+import Lanyard from './Lanyard';
+
+<div style={{ width: '100%', height: '600px' }}>
+  <Lanyard frontImage="/card-front.png" backImage="/card-back.png" strapImage="/band.png"
+  size={0.5}
+  anchor="right"
+  strapLength={0.05}
+  breeze={1}
+/>
+</div>

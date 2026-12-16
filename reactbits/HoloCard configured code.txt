@@ -1,0 +1,7 @@
+import HoloCard from './HoloCard';
+import card from './pikachu.webp';
+
+<HoloCard image={card} alt="Pikachu" preset="bursts"
+  preset="shards"
+  shadow={false}
+/>

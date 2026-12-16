@@ -1,0 +1,14 @@
+import PatternWaves from './PatternWaves';
+
+<div style={{ width: '100%', height: '600px', position: 'relative' }}>
+  <PatternWaves
+    preset="silk"
+    color="#acd3f2"
+    backgroundColor="#000000"
+    fade="edges"
+    interactive
+    cursorSize={50}
+    cursorStrength={0.35}
+    speed={0.55}
+/>
+</div>

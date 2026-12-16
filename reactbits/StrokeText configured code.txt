@@ -1,0 +1,24 @@
+import StrokeText from './StrokeText';
+
+<StrokeText
+  text="HearHere"
+  strokeColor="#ccc5b9"
+  strokeStyle="solid"
+  strokeWidth={1.4}
+  dashLength={10}
+  drawDuration={2.5}
+  fillDelay={0.2}
+  stagger={0.12}
+  ease="power2.out"
+  trigger="mount"
+  fillMode="wipe"
+  wipeFrom="left"
+  fontSize={130}
+  fontWeight={800}
+  letterSpacing={-6.5}
+  marching={false}
+  hoverRedraw={true}
+  shadow={false}
+  fillColor=null
+  shadowColor=null
+/>
