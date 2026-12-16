@@ -195,15 +195,15 @@ export function App() {
                 tint="#ffffff"
                 tintOpacity={0.04}
                 textColor="#f5f5f5"
-                lineColor="#ffffff"
+                lineColor="#9acbf2"
                 baseColor="#525252"
-                intensity={1}
+                intensity={1.3}
                 idleIntensity={0.35}
-                shineSize={40}
-                shineFade={81}
-                thickness={0.5}
+                shineSize={17}
+                shineFade={74}
+                thickness={1.2}
                 glow={1}
-                followMouse={false}
+                followMouse
                 proximity={250}
                 onClick={dismissBuiltBy}
               >

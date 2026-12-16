@@ -309,7 +309,14 @@
 /* Loader polish, panel-scoped so the component's own CSS stays as supplied:
    the status word is pure white, the timer one step dimmer than it, and the
    halo around the running dots is wider and whiter than the configured grey
-   one. The done/error marks keep their configured green and red glow. */
+   one. The done/error marks keep their configured green and red glow. The
+   label track is as wide as the longest status word, so every word is centred
+   in it - "Done" then sits exactly midway between the squares and the timer,
+   with equal gaps on both sides. */
+.panel-loader .lattice-loader__label {
+  justify-items: center;
+}
+
 .panel-loader .lattice-loader__text {
   color: #ffffff;
 }
