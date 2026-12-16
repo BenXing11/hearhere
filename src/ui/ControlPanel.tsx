@@ -129,8 +129,10 @@ function SwitchRow({
    LatticeLoader's status follows the store's scan outcome. Every click bumps
    scanRun so the loader remounts and its timer restarts at zero without
    replaying the wrapper's one-time entrance animation. Switching the input or
-   language parks it back at idle so no stale outcome lingers. */
-type ScanView = 'idle' | LatticeStatus;
+   language parks it back at idle so no stale outcome lingers - and until the
+   first click ever (scanRun 0), the loader instead shows its frozen idle
+   placeholder. */
+type ScanView = LatticeStatus;
 
 export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) {
   const snap = useSyncExternalStore(store.subscribe, store.get);
@@ -202,7 +204,7 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           >
             <ShinyText
               text="PROTOTYPE"
-              color="#b5b5b5"
+              color="#ffffff"
               shineColor="#ffffff"
               speed={3}
               shineWidth={40}
@@ -223,7 +225,7 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           >
             <ShinyText
               text="DEMO"
-              color="#b5b5b5"
+              color="#ffffff"
               shineColor="#ffffff"
               speed={3}
               shineWidth={40}
@@ -355,58 +357,82 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
       </div>
 
       {/* Scan keeps its colour, font and centred icon+label; the Magnet only
-          adds the springy pull toward the pointer. */}
-      <Magnet
-        className="panel-scan-magnet"
-        style={{ width: '100%', display: 'block' }}
-        padding={120}
-        magnetStrength={10}
-        maxOffset={12}
-        scale={1.02}
-        spring={{ stiffness: 90, damping: 18, mass: 1 }}
-      >
-        <button
-          type="button"
-          className="panel-scan"
-          disabled={!scanArmed(snap.state)}
-          onClick={startScan}
+          adds the springy pull toward the pointer. The button now takes a
+          fixed share of one row and the outcome loader sits in the rest, to
+          its right, vertically centred, so the panel no longer grows under
+          the button. */}
+      <div className="panel-scan-row">
+        <Magnet
+          className="panel-scan-magnet"
+          padding={120}
+          magnetStrength={10}
+          maxOffset={12}
+          scale={1.02}
+          spring={{ stiffness: 90, damping: 18, mass: 1 }}
         >
-          <ScanIcon />
-          Scan
-        </button>
-      </Magnet>
+          <button
+            type="button"
+            className="panel-scan"
+            disabled={!scanArmed(snap.state)}
+            onClick={startScan}
+          >
+            <ScanIcon />
+            Scan
+          </button>
+        </Magnet>
 
-      {/* Appears below the button only after the first scan, gently; every
-          further scan re-keys the loader so its timer restarts at zero
-          without replaying the wrapper's entrance. */}
-      {scan !== 'idle' && (
+        {/* The loader slot is always laid out. Until the first scan it holds
+            a static "No Scan yet" lattice - frozen squares, no glow, no
+            timer. After that first click it behaves as always: mounted while
+            a scan's outcome is showing (the wrapper's one-time entrance
+            plays on each idle -> outcome transition), re-keyed per run so
+            the timer restarts at zero without replaying that entrance. */}
         <div className="panel-loader">
-          <LatticeLoader
-            key={scanRun}
-            status={scan}
-            label={
-              scan === 'working' && snap.ocrProgress !== null
-                ? `Loading OCR ${Math.round(snap.ocrProgress * 100)}%`
-                : 'Scanning'
-            }
-            doneLabel="Done"
-            errorLabel="ERROR"
-            pattern="orbit"
-            grid={3}
-            shape="square"
-            doneColor="#22c55e"
-            errorColor="#ef4444"
-            cellSize={6}
-            gap={2}
-            fontSize={14}
-            step={90}
-            idleOpacity={0.15}
-            glow
-            glowColor=""
-            showTimer
-          />
+          {scan === 'idle' ? (
+            scanRun === 0 ? (
+              <LatticeLoader
+                status="idle"
+                idleLabel="No Scan yet"
+                pattern="orbit"
+                grid={3}
+                shape="square"
+                cellSize={5}
+                gap={2}
+                fontSize={12}
+                idleOpacity={0.15}
+                showTimer={false}
+              />
+            ) : null
+          ) : (
+            <div className="panel-loader-live">
+              <LatticeLoader
+                key={scanRun}
+                status={scan}
+                label={
+                  scan === 'working' && snap.ocrProgress !== null
+                    ? `Loading OCR ${Math.round(snap.ocrProgress * 100)}%`
+                    : 'Scanning'
+                }
+                doneLabel="Done"
+                errorLabel="ERROR"
+                pattern="orbit"
+                grid={3}
+                shape="square"
+                doneColor="#22c55e"
+                errorColor="#ef4444"
+                cellSize={5}
+                gap={2}
+                fontSize={12}
+                step={90}
+                idleOpacity={0.15}
+                glow
+                glowColor=""
+                showTimer
+              />
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -115,6 +115,23 @@
     transform 200ms var(--ll-ease-out);
 }
 
+/* Idle: a frozen placeholder (e.g. "No Scan yet") - the run lattice stays
+   visible but static at its dim idle opacity, with no glow and no mark. */
+.lattice-loader[data-status='idle'] .lattice-loader__run {
+  opacity: 1;
+}
+
+.lattice-loader[data-status='idle'] .lattice-loader__run .lattice-loader__cell {
+  animation: none;
+  opacity: var(--ll-idle);
+  transform: none;
+}
+
+.lattice-loader[data-status='idle'] .lattice-loader__mark {
+  opacity: 0;
+  transform: scale(0.9);
+}
+
 .lattice-loader__label {
   display: inline-grid;
   font-weight: 500;
@@ -244,6 +261,10 @@
   .lattice-loader__run .lattice-loader__cell {
     animation: none;
     opacity: 0.7;
+  }
+
+  .lattice-loader[data-status='idle'] .lattice-loader__run .lattice-loader__cell {
+    opacity: var(--ll-idle);
   }
 
   .lattice-loader .lattice-loader__mark {

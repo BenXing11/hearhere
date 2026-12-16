@@ -216,12 +216,22 @@
   color: #a2a5ac;
 }
 
-/* Scan: full-width cyan button, 23px under the rows. Dark ink on cyan.
-   The Magnet wrapper adds the pointer pull; colour, font, height and the
-   centred icon+label are unchanged. The row-to-scan gap lives on the wrapper
-   (margin on the inner button would collapse through Magnet's divs). */
-.panel-scan-magnet {
+/* Scan row: the cyan button no longer spans the panel - it takes a fixed
+   share of the row and the outcome loader fills the rest, to its right,
+   vertically centred. Dark ink on cyan. The Magnet wrapper adds the pointer
+   pull; colour, font, height and the centred icon+label are unchanged. The
+   row-to-scan gap lives on the row (margin on the inner button would
+   collapse through Magnet's divs). */
+.panel-scan-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-top: 23px;
+}
+
+.panel-scan-magnet {
+  flex: 0 0 38%;
+  min-width: 0;
 }
 
 .panel-scan {
@@ -256,17 +266,24 @@
   outline-offset: 2px;
 }
 
-/* Scan outcome loader (LatticeLoader): appears only after the first scan,
-   gently - a 260ms fade plus a small rise, played once because the wrapper
-   stays mounted from then on. Centred under the button, 18px below it. The
-   wrapper's grey is the dots' colour; the status word, its timer and the
+/* Scan outcome loader (LatticeLoader): the slot right of the button - it is
+   always laid out, holding the static "No Scan yet" lattice until the first
+   scan. The live loader mounts gently when an outcome starts showing - a
+   260ms fade plus a small rise, played once per idle -> outcome transition.
+   The slot's grey is the dots' colour; the status word, its timer and the
    dots' halo are restyled just below, and the done/error marks keep the
    configured green and red. */
 .panel-loader {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
-  justify-content: center;
-  margin-top: 18px;
+  align-items: center;
   color: #adb0b9;
+}
+
+.panel-loader-live {
+  display: flex;
+  align-items: center;
   animation: panel-loader-in 260ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -295,7 +312,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel-loader {
+  .panel-loader-live {
     animation: none;
   }
 

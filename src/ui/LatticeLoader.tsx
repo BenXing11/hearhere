@@ -4,7 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties
 
 import './LatticeLoader.css';
 
-export type LatticeStatus = 'working' | 'done' | 'error';
+export type LatticeStatus = 'idle' | 'working' | 'done' | 'error';
 export type LatticePatternName =
   | 'arrow'
   | 'dots'
@@ -27,6 +27,8 @@ export interface LatticePattern {
 
 export interface LatticeLoaderProps {
   label?: string;
+  /** Status word shown while `status="idle"` (the frozen placeholder). */
+  idleLabel?: string;
   doneLabel?: string;
   errorLabel?: string;
   status?: LatticeStatus;
@@ -93,6 +95,7 @@ const spoken = (ds: number) =>
 
 const LatticeLoader: React.FC<LatticeLoaderProps> = ({
   label = 'Thinking',
+  idleLabel = 'Idle',
   doneLabel = 'Done in',
   errorLabel = 'Failed after',
   status = 'working',
@@ -123,7 +126,10 @@ const LatticeLoader: React.FC<LatticeLoaderProps> = ({
   const timerRef = useRef<HTMLSpanElement>(null);
   const dsRef = useRef(0);
   const markRef = useRef<'done' | 'error'>('done');
-  const mark = status === 'working' ? markRef.current : status;
+  // Idle and working keep the remembered mark (or the default): their mark
+  // layer is hidden in CSS - only done/error ever show it.
+  const mark: 'done' | 'error' =
+    status === 'done' || status === 'error' ? status : markRef.current;
   markRef.current = mark;
   const [announce, setAnnounce] = useState(`${label}, in progress`);
 
@@ -145,9 +151,10 @@ const LatticeLoader: React.FC<LatticeLoaderProps> = ({
   }, [status, elapsed]);
 
   useEffect(() => {
-    if (status === 'working') setAnnounce(`${label}, in progress`);
+    if (status === 'idle') setAnnounce(idleLabel);
+    else if (status === 'working') setAnnounce(`${label}, in progress`);
     else setAnnounce(`${status === 'done' ? doneLabel : errorLabel}${showTimer ? ` ${spoken(dsRef.current)}` : ''}`);
-  }, [status, label, doneLabel, errorLabel, showTimer]);
+  }, [status, label, idleLabel, doneLabel, errorLabel, showTimer]);
 
   useLayoutEffect(() => {
     if (showTimer) paint(dsRef.current);
@@ -195,6 +202,9 @@ const LatticeLoader: React.FC<LatticeLoaderProps> = ({
         </span>
       </span>
       <span className="lattice-loader__label" aria-hidden="true">
+        <span className="lattice-loader__text" data-active={status === 'idle' ? '' : undefined}>
+          {idleLabel}
+        </span>
         <span className="lattice-loader__text" data-active={status === 'working' ? '' : undefined}>
           {label}
         </span>
