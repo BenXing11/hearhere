@@ -9,17 +9,26 @@ import WarpText from './WarpText';
 import { controller } from './controller';
 import './App.css';
 
-/* Lanyard sizing. The slot is the top strip plus the reach below the panel
-   (see .lanyard-slot in App.css), so the card's canvas is taller than the
-   strip. At strapLength 0.4 Lanyard's rope drop is its fraction
-   mix(0.12, 0.42, 0.4) * 0.5 = 0.12 of the canvas — enough strap shows above
-   the clamp to read as a rope; the rest of the strip minus this gap is the
-   card. The size is solved from the measured strip/canvas heights so the
-   card stays above the panel at every width and its drop still clears the
-   canvas bottom. A smaller rest gap leaves the card a touch bigger with the
-   rope length unchanged. */
-const LANYARD_REST_GAP = 4;
-const LANYARD_MIN_DROP = 0.12;
+/* Lanyard sizing. The badge is ~190:237 (portrait, set in Lanyard.tsx) and
+   bigger than the strip above the panel, so it hangs over the panel's top
+   right and its bottom edge rests a few px above the Camera row, never over a
+   control. Height = the room between the rope-drop line and the row stack,
+   capped around 240px; the width follows the card's aspect ratio. Passing the
+   height as Lanyard's `size` (fraction of the canvas height) makes the card
+   render at exactly that many px. The panel heading copy is narrowed to the
+   badge's resting left edge so the instruction wraps to its left instead of
+   sitting behind it. */
+const LANYARD_STRAP_LENGTH = 0.4;
+// Mirrors Lanyard.tsx frameView: mix(0.12, 0.42, strapLength) * 0.5.
+const LANYARD_ROPE_DROP = (0.12 + 0.3 * LANYARD_STRAP_LENGTH) * 0.5;
+// Mirrors ANCHORS.right in Lanyard.tsx.
+const LANYARD_ANCHOR_RIGHT = 0.72;
+const LANYARD_CARD_ASPECT = 190 / 237;
+const LANYARD_MAX_CARD_H = 240;
+const LANYARD_MIN_CARD_H = 140;
+const LANYARD_ROW_GAP = 4;
+const PANEL_COPY_GAP = 12;
+const PANEL_COPY_MIN = 120;
 
 /**
  * The shell. Layout only — the stage mounts once and its DOM handles are lent
@@ -51,21 +60,51 @@ export function App() {
 
   useLayoutEffect(() => {
     const slot = slotRef.current;
-    const panel = slot?.parentElement?.querySelector('.panel');
+    const panel = slot?.parentElement?.querySelector<HTMLElement>('.panel');
     if (!slot || !panel) return undefined;
+    // The WebGL canvas itself is appended by Lanyard's own effect, after this
+    // layout effect runs; its wrapper (.lanyard) is already in the DOM and has
+    // the same box as the canvas.
+    const lanyard = slot.querySelector<HTMLElement>('.lanyard');
+    const rows = panel.querySelector<HTMLElement>('.panel-rows');
+    if (!lanyard || !rows) return undefined;
     const measure = () => {
       const height = slot.clientHeight;
       if (!height) return;
-      const strip = panel.getBoundingClientRect().top - slot.getBoundingClientRect().top;
-      const next = Math.min(
-        0.9,
-        Math.max(0.15, (strip - LANYARD_REST_GAP) / height - LANYARD_MIN_DROP)
-      );
+      const slotTop = slot.getBoundingClientRect().top;
+      const restTop = slotTop + LANYARD_ROPE_DROP * height;
+      const canvasRect = lanyard.getBoundingClientRect();
+      const panelRect = panel.getBoundingClientRect();
+      // The copy width feeds the subtitle's wrap, which moves the rows the
+      // card rests above, so settle the two together over a few passes.
+      let cardH = LANYARD_MAX_CARD_H;
+      for (let pass = 0; pass < 4; pass++) {
+        const rowsTop = rows.getBoundingClientRect().top;
+        cardH = Math.min(
+          LANYARD_MAX_CARD_H,
+          Math.max(LANYARD_MIN_CARD_H, rowsTop - LANYARD_ROW_GAP - restTop)
+        );
+        const cardLeft =
+          canvasRect.left +
+          canvasRect.width * LANYARD_ANCHOR_RIGHT -
+          (cardH * LANYARD_CARD_ASPECT) / 2;
+        const copyW = Math.max(
+          PANEL_COPY_MIN,
+          Math.min(panelRect.width, cardLeft - panelRect.left - PANEL_COPY_GAP)
+        );
+        const value = `${Math.round(copyW)}px`;
+        if (panel.style.getPropertyValue('--panel-copy-w') !== value) {
+          panel.style.setProperty('--panel-copy-w', value);
+        }
+      }
+      const next = Math.min(0.9, Math.max(0.15, cardH / height));
       setLanyardSize(prev => (Math.abs(prev - next) < 0.0005 ? prev : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(slot);
+    observer.observe(panel);
+    observer.observe(rows);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
@@ -157,7 +196,7 @@ export function App() {
             backImage="/lanyard-back-color.png"
             size={lanyardSize}
             anchor="right"
-            strapLength={0.4}
+            strapLength={LANYARD_STRAP_LENGTH}
             breeze={1}
           />
         </div>

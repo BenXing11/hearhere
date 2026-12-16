@@ -167,13 +167,13 @@ interface Press {
 }
 
 const CARD_SIZES: Record<string, [number, number]> = {
-  portrait: [1.6, 2.25],
-  landscape: [2.25, 1.6]
+  portrait: [1.9, 2.37],
+  landscape: [2.37, 1.9]
 };
-// Anchor x as a fraction of the canvas width. Right sits at 0.80 so the rest
-// card stays near the right edge while the full-width canvas still has swing
-// room on both sides.
-const ANCHORS: Record<string, number> = { left: 0.27, center: 0.5, right: 0.8 };
+// Anchor x as a fraction of the canvas width. Right sits at 0.72 so the wider
+// rest card stays inside the canvas edge at narrow widths while the full-width
+// canvas still has swing room on both sides. App.tsx mirrors this value.
+const ANCHORS: Record<string, number> = { left: 0.27, center: 0.5, right: 0.72 };
 const THICKNESS = 0.018;
 const BEVEL = 0.007;
 const JOINTS = 4;
@@ -182,11 +182,11 @@ const MAX_STEP = 1 / 960;
 const ITERATIONS = 2;
 const SAMPLES = 72;
 const FOV = 24;
-const STRAP_WIDTH = 0.36;
-const RING_RADIUS = 0.095;
-const RING_TUBE = 0.0135;
-const EYELET_RADIUS = 0.036;
-const CLAMP_BODY = 0.15;
+const STRAP_WIDTH = 0.4;
+const RING_RADIUS = 0.105;
+const RING_TUBE = 0.015;
+const EYELET_RADIUS = 0.04;
+const CLAMP_BODY = 0.165;
 const FACE_WIDTH = 1024;
 // Pull limiter: clearance kept between the card and the canvas edge while it
 // is being pulled, and padding for the ring/bezel outside the card rectangle
@@ -394,8 +394,8 @@ const loadImage = (
 const cardLayout = (orientation: Orientation, cornerRadius: number): CardLayout => {
   const [width, height] = CARD_SIZES[orientation] || CARD_SIZES.portrait;
   const radius = mix(0.03, Math.min(width, height) * 0.2, clamp(cornerRadius, 0, 1));
-  const slot = { width: 0.34, height: 0.07, y: height / 2 - 0.13 };
-  const ringY = height / 2 - 0.055;
+  const slot = { width: 0.38, height: 0.08, y: height / 2 - 0.14 };
+  const ringY = height / 2 - 0.06;
   return { width, height, radius, slot, ringY, hangY: ringY + RING_RADIUS };
 };
 

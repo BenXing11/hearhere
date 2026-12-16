@@ -70,18 +70,28 @@
    gap and minimum height, so the space exists from the first frame - the
    text itself mounts only after the tagline has finished unfolding.
    Line-height 1.2 matches the mockup's line box, so the row buttons land at
-   the mockup's offsets. It may wrap to a second line on narrow windows. */
+   the mockup's offsets. The line is capped to --panel-copy-w (set by App's
+   lanyard solver to stop at the resting badge's left edge) and wraps to two
+   lines; at narrow widths it may take a third. */
 .panel-sub-slot {
   margin: 5px 0 0;
-  min-height: 17px;
+  min-height: 34px;
 }
 
 .panel-sub {
   margin: 0;
+  max-width: min(100%, var(--panel-copy-w, 230px));
   font-size: 14px;
   font-weight: 400;
   line-height: 1.2;
-  min-height: 17px;
+  min-height: 34px;
+}
+
+@media (max-width: 1100px) {
+  .panel-sub-slot,
+  .panel-sub {
+    min-height: 51px;
+  }
 }
 
 /* Three row buttons, 13px apart, 16px under the heading block. */
