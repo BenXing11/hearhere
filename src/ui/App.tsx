@@ -4,6 +4,7 @@ import ControlPanel from './ControlPanel';
 import CursorGrid from './CursorGrid';
 import FoldText from './FoldText';
 import Lanyard from './Lanyard';
+import SpecularButton from './SpecularButton';
 import { Stage } from './Stage';
 import WarpText from './WarpText';
 import { controller } from './controller';
@@ -188,14 +189,26 @@ export function App() {
         >
           {!lanyardRevealed && (
             <div className="built-by-slot" data-dismissed={builtByDismissed ? '' : undefined}>
-              <button
-                type="button"
-                className="built-by"
+              <SpecularButton
+                size="lg"
+                radius={18}
+                tint="#ffffff"
+                tintOpacity={0.04}
+                textColor="#f5f5f5"
+                lineColor="#ffffff"
+                baseColor="#525252"
+                intensity={1}
+                idleIntensity={0.35}
+                shineSize={40}
+                shineFade={81}
+                thickness={0.5}
+                glow={1}
+                followMouse={false}
+                proximity={250}
                 onClick={dismissBuiltBy}
-                disabled={builtByDismissed}
               >
                 Built by
-              </button>
+              </SpecularButton>
             </div>
           )}
           <Lanyard

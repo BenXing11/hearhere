@@ -377,16 +377,19 @@ body {
   visibility: hidden;
 }
 
-/* "Built by" button: sits centred on the rope's anchor line (72% of the
-   lanyard canvas width, mirroring ANCHORS.right in Lanyard.tsx), aligned
-   with the page's top gutter, right where the lanyard hangs. On click the
-   wrapper fades/settles away while the lanyard waits out its delay. */
+/* "Built by" button (SpecularButton): sits centred on the rope's anchor line
+   (72% of the lanyard canvas width, mirroring ANCHORS.right in Lanyard.tsx),
+   right where the lanyard hangs. On click the wrapper fades/settles away
+   while the lanyard waits out its delay. The wrapper also disables the
+   button's pointer events once dismissed; SpecularButton's own disabled
+   opacity isn't used so the fade starts cleanly from full strength. */
 .built-by-slot {
   position: absolute;
-  top: clamp(16px, 2.4vw, 36px);
+  top: calc(clamp(16px, 2.4vw, 36px) + var(--lanyard-rise));
   left: calc((100% - clamp(16px, 2.4vw, 36px)) * 0.72);
   z-index: 1;
   pointer-events: auto;
+  width: max-content;
   transform: translateX(-50%);
   opacity: 1;
   filter: blur(0);
@@ -401,58 +404,6 @@ body {
   filter: blur(2px);
   transform: translateX(-50%) translateY(-6px) scale(0.96);
   pointer-events: none;
-}
-
-/* From Uiverse.io by meermubashar, scoped to .built-by so it never touches
-   the app's other buttons. */
-.built-by {
-  width: 140px;
-  height: 45px;
-  padding: 0;
-  font-size: 23px;
-  cursor: pointer;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: white;
-  font-family: 'Times New Roman', Times, serif;
-  font-weight: 700;
-  position: relative;
-  transition: all 0.5s;
-  z-index: 1;
-}
-
-.built-by::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 5px;
-  height: 100%;
-  background-color: white;
-  z-index: -1;
-  transition: all 0.5s;
-}
-
-.built-by:hover::before {
-  width: 100%;
-}
-
-.built-by:hover {
-  color: black;
-}
-
-.built-by:active::before {
-  background: #b9b9b9;
-}
-
-.built-by:focus-visible {
-  outline: 2px solid #9dacc1;
-  outline-offset: 4px;
-}
-
-.built-by:disabled {
-  cursor: default;
 }
 
 /* The demo page appears without its fade when the visitor asks for less
