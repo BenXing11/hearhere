@@ -138,7 +138,7 @@ export function App() {
           <div className="tagline">
             <FoldText
               text="A different way to read, No Braille required! Just point at the words with your finger"
-              color="#9dacc1"
+              color="#d7e8fb"
               fontWeight={400}
               fontSize="clamp(0.4rem, 1.8vw, 1.9rem)"
               onComplete={() => setTaglineDone(true)}
@@ -177,9 +177,9 @@ export function App() {
                 radius={18}
                 tint="#ffffff"
                 tintOpacity={0.04}
-                textColor="#f5f5f5"
-                lineColor="#9acbf2"
-                baseColor="#525252"
+                textColor="#f7fbff"
+                lineColor="#ffd66b"
+                baseColor="#2c4660"
                 intensity={1.3}
                 idleIntensity={0.35}
                 shineSize={17}

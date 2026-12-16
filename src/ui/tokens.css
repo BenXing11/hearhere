@@ -1,24 +1,30 @@
-/* Design tokens for the shell: black ground, near-white ink, muted blue-grey
-   copy, cyan accent and the panel's dark surface family. Early components
-   (the supplied GlideSelect/Lanyard/explain-card sources) still carry their
-   own literal palette; they read the same colours. */
+/* Design tokens for the shell: the GradientASCII background is bright cyan
+   and white near the top, so the chrome uses a deeper navy surface family,
+   crisp blue-white ink and a warm gold primary accent that separates from
+   the blue waves. Supplied component sources (GlideSelect, Lanyard,
+   SpecularButton, LatticeLoader, ...) keep their own palettes; app-level
+   props and scoped wrapper CSS point them at these values. */
 :root {
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   --bg: #000;
-  --text: #f0f1f3;
-  --text-muted: #9dacc1;
-  --text-faint: #7d8a9c;
-  --accent: #2edcfe;
-  --accent-ink: #00202a;
-  --surface: #1c1c1f;
-  --surface-hover: #282a2c;
-  --surface-raised: #303033;
-  --border: rgba(245, 245, 245, 0.12);
-  --border-soft: rgba(245, 245, 245, 0.08);
-  --highlight: #ffcc00;
-  --error-bg: rgba(59, 29, 31, 0.92);
-  --error-border: #7f2b2e;
-  --error-text: #f3c2c4;
+  --text: #f7fbff;
+  --text-muted: #c9dbf0;
+  --text-faint: #9fb4cc;
+  --accent: #5ee7ff;
+  --accent-ink: #03141f;
+  --surface: #0a1626;
+  --surface-hover: #132b45;
+  --surface-raised: #193451;
+  --border: rgba(170, 220, 255, 0.2);
+  --border-soft: rgba(170, 220, 255, 0.1);
+  --highlight: #ffd23f;
+  --cta: #ffd23f;
+  --cta-hover: #ffe066;
+  --cta-ink: #1a1400;
+  --glass: rgba(4, 13, 26, 0.74);
+  --error-bg: rgba(60, 18, 26, 0.94);
+  --error-border: #ff6b78;
+  --error-text: #ffd7db;
 }

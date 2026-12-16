@@ -203,8 +203,8 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           >
             <ShinyText
               text="PROTOTYPE"
-              color="#ffffff"
-              shineColor="#ffffff"
+              color="#f7fbff"
+              shineColor="#ffd66b"
               speed={3}
               shineWidth={40}
               softness={0.8}
@@ -224,8 +224,8 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           >
             <ShinyText
               text="DEMO"
-              color="#ffffff"
-              shineColor="#ffffff"
+              color="#f7fbff"
+              shineColor="#ffd66b"
               speed={3}
               shineWidth={40}
               softness={0.8}
@@ -263,8 +263,8 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
               blur={8}
               distance={25}
               className="panel-sub"
-              color="#9dacc1"
-              fromColor="#1a85d9"
+              color="#d7e8fb"
+              fromColor="#5ee7ff"
               onAnimationComplete={() => setSubtitleDone(true)}
             />
           )}
@@ -290,10 +290,10 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
             }}
             ariaLabel="Camera"
             showTags={false}
-            accentColor="#9acbf2"
-            surfaceColor="#1c1c1f"
-            highlightColor="#303033"
-            textColor="#f5f5f5"
+            accentColor="#ffd23f"
+            surfaceColor="#0a1626"
+            highlightColor="#193451"
+            textColor="#f7fbff"
             size="lg"
             radius={12}
             menuWidth={220}
@@ -327,10 +327,10 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           onChange={value => controller.setLanguage(value)}
           ariaLabel="Language"
           showTags={false}
-          accentColor="#9acbf2"
-          surfaceColor="#1c1c1f"
-          highlightColor="#303033"
-          textColor="#f5f5f5"
+          accentColor="#ffd23f"
+          surfaceColor="#0a1626"
+          highlightColor="#193451"
+          textColor="#f7fbff"
           size="lg"
           radius={12}
           menuWidth={176}
@@ -355,12 +355,12 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
         />
       </div>
 
-      {/* Scan row: the cyan button takes a fixed share of the row and the
+      {/* Scan row: the warm gold CTA takes a fixed share of the row and the
           outcome loader gets its own button box in the rest, to its right.
-          The Magnet adds only a vertical pull (axis="y" removes sideways
-          drift); colour, font and the centred icon+label are unchanged. The
-          row-to-scan gap lives on the row (margin on the inner button would
-          collapse through Magnet's divs). */}
+          The Magnet adds only the vertical pointer pull (axis="y" removes
+          sideways drift); colour, font and the centred icon+label are
+          unchanged. The row-to-scan gap lives on the row (margin on the
+          inner button would collapse through Magnet's divs). */}
       <div className="panel-scan-row">
         <Magnet
           className="panel-scan-magnet"
@@ -399,11 +399,11 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
               pattern="orbit"
               grid={3}
               shape="square"
-              color="#adb0b9"
+              color="#a9c1dc"
               cellSize={5}
               gap={2}
               fontSize={11.5}
-              idleOpacity={0.15}
+              idleOpacity={0.24}
               showTimer={false}
             />
           ) : (
@@ -421,13 +421,13 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
                 pattern="orbit"
                 grid={3}
                 shape="square"
-                doneColor="#22c55e"
-                errorColor="#ef4444"
+                doneColor="#34e07a"
+                errorColor="#ff6b78"
                 cellSize={5}
                 gap={2}
                 fontSize={11.5}
                 step={90}
-                idleOpacity={0.15}
+                idleOpacity={0.24}
                 glow
                 glowColor=""
                 showTimer
