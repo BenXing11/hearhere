@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import ControlPanel from './ControlPanel';
+import FaultyTerminal from './FaultyTerminal';
 import FoldText from './FoldText';
-import GradientASCII from './GradientASCII';
 import Lanyard from './Lanyard';
 import SpecularButton from './SpecularButton';
 import { Stage } from './Stage';
@@ -104,9 +104,30 @@ export function App() {
 
   return (
     <div className="pattern-page">
-      {/* reactbits GradientASCII background at its supplied defaults, filling
-          the viewport behind the shell. */}
-      <GradientASCII />
+      {/* reactbits FaultyTerminal configured wrapper. Only change: the demo's
+          fixed 600px height becomes the full viewport behind the shell. */}
+      <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+        <FaultyTerminal
+          tint="#9acbf2"
+          glyphs="characters"
+          scale={3.2}
+          digitSize={1.65}
+          timeScale={1.1}
+          brightness={0.75}
+          glow={0.5}
+          persistence={0.6}
+          mouseStrength={0.5}
+          mouseGlow={0.6}
+          curvature={0.1}
+          vignette={0.52}
+          clickEffect="degauss"
+          scanlineIntensity={0.55}
+          glitchAmount={2.9}
+          noiseAmp={0.8}
+          chromaticAberration={0.4}
+          lightMode
+        />
+      </div>
       {/* Wordmark, top left. */}
       <div className="logo">
         <WarpText
@@ -138,7 +159,7 @@ export function App() {
           <div className="tagline">
             <FoldText
               text="A different way to read, No Braille required! Just point at the words with your finger"
-              color="#d7e8fb"
+              color="#9dacc1"
               fontWeight={400}
               fontSize="clamp(0.4rem, 1.8vw, 1.9rem)"
               onComplete={() => setTaglineDone(true)}
@@ -177,9 +198,9 @@ export function App() {
                 radius={18}
                 tint="#ffffff"
                 tintOpacity={0.04}
-                textColor="#f7fbff"
-                lineColor="#ffd66b"
-                baseColor="#2c4660"
+                textColor="#f5f5f5"
+                lineColor="#9acbf2"
+                baseColor="#525252"
                 intensity={1.3}
                 idleIntensity={0.35}
                 shineSize={17}

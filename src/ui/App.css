@@ -1,4 +1,4 @@
-/* Shell: resets, page, GradientASCII layer, wordmark, stage, capture frame and
+/* Shell: resets, page, FaultyTerminal layer, wordmark, stage, capture frame and
    lanyard column. Tokens for the shared text colours live in tokens.css;
    component styles live in each component's own CSS file. */
 
@@ -21,7 +21,7 @@ body {
 body {
   margin: 0;
   background: #000;
-  color: var(--text);
+  color: #f0f1f3;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -34,38 +34,10 @@ body {
   background: #000;
 }
 
-/* Soft navy scrims over the GradientASCII canvas: one behind the wordmark
-   and tagline block, one behind the mode heading and panel column. They
-   darken only the busy bright zones so the foreground stays legible across
-   animation frames, while the horizon stays visible around them. Sits above
-   the canvas (z-index 1) and below .logo/.stage (z-index 2). */
-.pattern-page::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      ellipse 55% 24% at 28% 9%,
-      rgba(2, 10, 22, 0.8) 0%,
-      rgba(2, 10, 22, 0.52) 38%,
-      rgba(2, 10, 22, 0) 72%
-    ),
-    radial-gradient(
-      ellipse 36% 46% at 82% 26%,
-      rgba(2, 10, 22, 0.78) 0%,
-      rgba(2, 10, 22, 0.5) 40%,
-      rgba(2, 10, 22, 0) 74%
-    );
-}
-
 /* Wordmark: top-left, close to the edges. The box is 4.7em of the same clamp
    used by WarpText's fontSize prop, so it tracks the word's actual size at
    every viewport; height is 1.45em (set inline) so the word sits just inside
-   its gutter on both axes. min-height: 0 overrides the component's 220px.
-   The ink is the token white and the canvas gets a dark halo so the letters
-   stay crisp over bright ASCII glyphs. */
+   its gutter on both axes. min-height: 0 overrides the component's 220px. */
 .logo {
   position: absolute;
   top: clamp(16px, 2.4vw, 36px);
@@ -76,13 +48,7 @@ body {
 .logo .warp-text {
   width: 4.7em;
   min-height: 0;
-  color: var(--text);
   font-size: clamp(2.5rem, 7.2vw, 7rem);
-}
-
-.logo .warp-text canvas {
-  filter: drop-shadow(0 3px 0 rgba(2, 9, 20, 0.9))
-    drop-shadow(0 8px 22px rgba(2, 9, 20, 0.85));
 }
 
 /* Two-column stage: left column is exactly as wide as the tagline
@@ -94,7 +60,7 @@ body {
    panel is an absolute child of .tagline instead (see ControlPanel.css).
    Pointer events pass through the stage except on the frame's switch, the
    error-state retry button, the control panel and the lanyard's strip, so
-   the CursorGrid background and the WarpText lens keep receiving the mouse. */
+   the FaultyTerminal background and the WarpText lens keep receiving the mouse. */
 .stage {
   position: absolute;
   inset: 0;
@@ -127,29 +93,10 @@ body {
   );
   width: max-content;
   white-space: nowrap;
-  isolation: isolate;
-}
-
-/* Dark glass capsule behind the tagline so its light ink reads over the
-   bright ASCII horizon. The pseudo-element is inset outward only, so the
-   line box, frame offset and panel position do not move. */
-.tagline::before {
-  content: '';
-  position: absolute;
-  inset: -4px -12px;
-  z-index: -1;
-  border-radius: 10px;
-  background: var(--glass);
-  border: 1px solid var(--border-soft);
-  box-shadow: 0 8px 24px rgba(0, 8, 20, 0.28);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  pointer-events: none;
 }
 
 .tagline .fold-text {
   white-space: nowrap;
-  text-shadow: 0 1px 6px rgba(2, 8, 18, 0.55);
 }
 
 /* Capture frame: a 16:9 frame directly under the tagline, the same width as
@@ -161,11 +108,11 @@ body {
    Until one of them is on, the frame shows its dark placeholder with a short
    status line.
 
-   The interior is opaque on purpose: the GradientASCII background keeps
-   running (clicks still wave through it) but is never visible through the
-   frame - not around the demo page's letterboxing and not behind the
-   camera-off placeholder. The deep navy border with a soft outer rim
-   separates the black frame from the bright blue background. */
+   The interior is opaque on purpose: the FaultyTerminal background keeps running
+   (clicks still trigger its degauss effect) but is never visible through the frame - not around
+   the demo page's letterboxing and not behind the camera-off placeholder. The
+   border is the same grey tint that translucent ring composites to over
+   black, so it looks identical on the opaque interior. */
 .camera-frame {
   position: absolute;
   left: 0;
@@ -176,16 +123,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 7px solid #07111e;
+  border: 7px solid #16181b;
   border-radius: 6px;
   background: #000;
-  box-shadow:
-    0 18px 48px rgba(0, 8, 20, 0.5),
-    0 0 0 1px rgba(170, 220, 255, 0.16);
   overflow: hidden;
   /* The controller listens for mouse moves on the frame itself (demo page
      pointing, and mouse-as-fingertip in camera mode), so the frame opts back
-     into pointer events. The CursorGrid and wordmark shaders listen on
+     into pointer events. The FaultyTerminal and wordmark shaders listen on
      window/canvas and still receive the events as they bubble. */
   pointer-events: auto;
 }
@@ -261,21 +205,21 @@ body {
   gap: 12px;
   max-width: 34em;
   padding: 0 24px;
-  color: var(--text-muted);
+  color: #9dacc1;
   font-size: clamp(0.75rem, 1.05vw, 1rem);
   line-height: 1.5;
   text-align: center;
 }
 
 .camera-frame .camera-status--error {
-  color: var(--error-text);
+  color: #f3c2c4;
 }
 
 .camera-frame .camera-retry {
   font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid rgba(170, 220, 255, 0.36);
+  color: #f0f1f3;
+  background: rgba(157, 172, 193, 0.12);
+  border: 1px solid rgba(157, 172, 193, 0.35);
   border-radius: 6px;
   padding: 6px 14px;
   cursor: pointer;
@@ -283,12 +227,11 @@ body {
 }
 
 .camera-frame .camera-retry:hover {
-  background: var(--surface-hover);
-  border-color: var(--accent);
+  background: rgba(157, 172, 193, 0.2);
 }
 
 .camera-frame .camera-retry:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid #9dacc1;
   outline-offset: 2px;
 }
 
@@ -301,10 +244,10 @@ body {
   bottom: 12px;
   z-index: 3;
   padding: 10px 12px;
-  border: 1px solid var(--error-border);
+  border: 1px solid #7f2b2e;
   border-radius: 8px;
-  background: var(--error-bg);
-  color: var(--error-text);
+  background: rgba(59, 29, 31, 0.92);
+  color: #f3c2c4;
   font-size: clamp(0.72rem, 0.95vw, 0.9rem);
   line-height: 1.4;
   text-align: center;
@@ -328,22 +271,20 @@ body {
   font: inherit;
   font-size: clamp(0.7rem, 0.9vw, 0.85rem);
   line-height: 1;
-  color: #eaf4ff;
-  background: rgba(5, 15, 28, 0.86);
-  border: 1px solid rgba(170, 220, 255, 0.34);
+  color: #9dacc1;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(157, 172, 193, 0.3);
   border-radius: 999px;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   cursor: pointer;
   pointer-events: auto;
 }
 
 .camera-frame .frame-toggle:hover {
-  border-color: rgba(170, 220, 255, 0.62);
+  border-color: rgba(157, 172, 193, 0.55);
 }
 
 .camera-frame .frame-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid #9dacc1;
   outline-offset: 2px;
 }
 
@@ -353,7 +294,7 @@ body {
   width: 26px;
   height: 14px;
   border-radius: 999px;
-  background: rgba(170, 220, 255, 0.28);
+  background: rgba(157, 172, 193, 0.25);
   transition: background 0.2s ease;
 }
 
@@ -364,18 +305,17 @@ body {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #eaf4ff;
+  background: #9dacc1;
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
 .camera-frame .frame-toggle[aria-checked='true'] .frame-toggle-track {
-  background: rgba(94, 231, 255, 0.5);
+  background: rgba(157, 172, 193, 0.55);
 }
 
 .camera-frame .frame-toggle[aria-checked='true'] .frame-toggle-knob {
   transform: translateX(12px);
-  background: var(--accent);
-  box-shadow: 0 0 8px rgba(94, 231, 255, 0.7);
+  background: #f0f1f3;
 }
 
 /* Lanyard column: starts at the camera frame's right edge. The top strip
@@ -466,17 +406,15 @@ body {
   pointer-events: none;
 }
 
-/* The SpecularButton keeps its component code untouched; autoAnimate loops
-   its warm gold rim highlight + glow around the button at the same level the
-   cursor raises. The wrapper supplies the deep navy opaque host surface and
-   a soft shadow/rim so the button separates from the bright ASCII horizon
-   (the supplied 4% tint alone reads almost transparent). The WebGL rim/press
-   flare still draws above the fill. */
+/* The SpecularButton keeps its supplied configuration verbatim (4% white
+   tint, lineColor #9acbf2) and its component code is untouched; autoAnimate
+   loops that blue rim highlight + glow around the button at the same level
+   the cursor raises, so no static halo is needed here. The wrapper only
+   supplies the host surface - a touch darker than the panel rows - because
+   the supplied 4% glass tint reads almost transparent on the dark grid.
+   The WebGL rim/press flare still draws above the fill. */
 .built-by-slot .specular-button {
-  background: #07111e;
-  box-shadow:
-    0 12px 30px rgba(0, 8, 20, 0.45),
-    0 0 0 1px rgba(170, 220, 255, 0.16);
+  background: #151517;
 }
 
 /* The demo page appears without its fade when the visitor asks for less

@@ -1522,9 +1522,9 @@ const Lanyard = ({
       toPointer(event);
       const hit = pickCard();
       if (!hit) return;
-      /* A press on the card must not reach the window-level GradientASCII
-         pointer listener, which otherwise sends a click wave through the
-         background. Presses anywhere else on the canvas still bubble. */
+      /* A press on the card must not reach the window-level FaultyTerminal
+         pointer listener, which otherwise fires a degauss burst. Presses
+         anywhere else on the canvas still bubble through. */
       event.stopPropagation();
       sim.grab = {
         local: hit.point.clone().sub(sim.body.position).applyQuaternion(sim.body.quaternion.clone().invert()),

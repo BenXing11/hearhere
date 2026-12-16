@@ -6,10 +6,9 @@
    at 1024). The stage is pointer-events: none, so the controls opt back in.
 
    The three rows are one button family and share the GlideSelect trigger's
-   skin: deep navy surface (#0a1626), radius 12, a cool inset ring + drop
-   shadow, hover tint over surface and press scale(0.97). Only the language
-   row is a GlideSelect; its trigger fills the row and its menu drops below.
-   Colours point at tokens.css so the shell fits the GradientASCII backdrop. */
+   skin: surface #1c1c1f, radius 12, the trigger's inset ring + drop shadow,
+   hover tint (highlight over surface), press scale(0.97). Only the language
+   row is a GlideSelect; its trigger fills the row and its menu drops below. */
 
 .panel {
   position: absolute;
@@ -35,27 +34,9 @@
 }
 
 /* Heading block: the mode name (two stacked ShinyText layers) plus the
-   instruction line under it. A dark glass card sits behind the block so the
-   white heading and pale copy read over the bright ASCII horizon; it is an
-   outward-inset pseudo-element, so panel geometry and rows do not move. */
+   instruction line under it. */
 .panel-heading {
-  position: relative;
-  isolation: isolate;
-  color: var(--text);
-}
-
-.panel-heading::before {
-  content: '';
-  position: absolute;
-  inset: -11px -14px -12px;
-  z-index: -1;
-  border-radius: 16px;
-  background: var(--glass);
-  border: 1px solid var(--border-soft);
-  box-shadow: 0 12px 30px rgba(0, 8, 20, 0.32);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  pointer-events: none;
+  color: #f0f1f3;
 }
 
 /* Mode-name cross-fade: both words live in the same grid cell, so a toggle
@@ -125,8 +106,8 @@
   padding: 0 16px;
   border: none;
   border-radius: 12px;
-  background: var(--surface);
-  color: #dbe9fb;
+  background: #1c1c1f;
+  color: #adb0b9;
   font: inherit;
   font-size: 14px;
   font-weight: 500;
@@ -134,29 +115,25 @@
   cursor: pointer;
   user-select: none;
   box-shadow:
-    inset 0 0 0 1px rgba(170, 220, 255, 0.2),
-    inset 0 2px 1px -1px rgba(255, 255, 255, 0.1),
-    0 2px 4px rgba(0, 8, 20, 0.25),
-    0 8px 20px rgba(0, 8, 20, 0.2);
+    inset 0 0 0 1px rgba(245, 245, 245, 0.08),
+    inset 0 2px 1px -1px rgba(255, 255, 255, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 3px 8px rgba(0, 0, 0, 0.04);
   transition:
     background-color 100ms ease,
     transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .panel-row:hover {
-  background: var(--surface-hover);
+  background: #282a2c;
 }
 
 .panel-row:active {
   transform: scale(0.97);
 }
 
-.panel-row:disabled {
-  cursor: default;
-}
-
 .panel-row:focus-visible {
-  outline: 1.5px solid var(--accent);
+  outline: 1.5px solid rgba(245, 245, 245, 0.45);
   outline-offset: 3px;
 }
 
@@ -165,7 +142,7 @@
 }
 
 .panel-label {
-  color: var(--text);
+  color: #f5f5f5;
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
@@ -180,7 +157,7 @@
   width: 36px;
   height: 18px;
   border-radius: 999px;
-  background: rgba(170, 220, 255, 0.28);
+  background: rgba(157, 172, 193, 0.25);
   transition: background 0.2s ease;
 }
 
@@ -191,18 +168,17 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #eaf4ff;
+  background: #f0f1f3;
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
 .panel-row[aria-checked='true'] .panel-switch-track {
-  background: rgba(94, 231, 255, 0.5);
+  background: rgba(46, 220, 254, 0.4);
 }
 
 .panel-row[aria-checked='true'] .panel-switch-knob {
   transform: translateX(18px);
-  background: var(--accent);
-  box-shadow: 0 0 8px rgba(94, 231, 255, 0.7);
+  background: #2edcfe;
 }
 
 /* Language row: the GlideSelect root fills the row and its trigger IS the
@@ -237,17 +213,16 @@
    lead (icon + "Language") stays left. */
 .panel-select .glide-select__label {
   margin-left: auto;
-  color: #cfe1f5;
+  color: #a2a5ac;
 }
 
-/* Scan row: the warm gold CTA takes a fixed share of the row and the loader
+/* Scan row: the cyan button takes a fixed share of the row and the loader
    gets its own button box in the rest, to its right. Both are 50px tall so
-   they share top/bottom edges with the three rows above. The gold button
-   with near-black ink is the complement that pops against the blue and cyan
-   ASCII background. The Magnet wrapper adds only the vertical pointer pull
-   (axis="y" in the JSX); colour, font, height and the centred icon+label are
-   unchanged. The row-to-scan gap lives on the row (margin on the inner
-   button would collapse through Magnet's divs). */
+   they share top/bottom edges with the three rows above. Dark ink on cyan.
+   The Magnet wrapper adds only the vertical pointer pull (axis="y" in the
+   JSX); colour, font, height and the centred icon+label are unchanged. The
+   row-to-scan gap lives on the row (margin on the inner button would
+   collapse through Magnet's divs). */
 .panel-scan-row {
   display: flex;
   align-items: stretch;
@@ -270,49 +245,35 @@
   box-sizing: border-box;
   border: none;
   border-radius: 8px;
-  background: var(--cta);
-  color: var(--cta-ink);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
-    0 8px 20px rgba(255, 196, 0, 0.28);
+  background: #2edcfe;
+  color: #00202a;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.01em;
   cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    filter 0.15s ease;
+  transition: filter 0.15s ease;
 }
 
 .panel-scan:hover {
-  background: var(--cta-hover);
-  filter: brightness(1.03);
+  filter: brightness(1.08);
 }
 
 .panel-scan:active {
   filter: brightness(0.95);
 }
 
-.panel-scan:disabled {
-  opacity: 0.55;
-  cursor: default;
-  filter: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
-}
-
 .panel-scan:focus-visible {
-  outline: 2px solid #ffffff;
-  outline-offset: 3px;
+  outline: 2px solid #9dacc1;
+  outline-offset: 2px;
 }
 
 /* Loader box (LatticeLoader's host): same button skin as the three rows
-   above - deep navy surface, radius 12, inset highlight ring + drop shadow -
+   above - surface #1c1c1f, radius 12, inset highlight ring + drop shadow -
    filling the rest of the scan row so its right edge is flush with theirs.
    The loader itself is centred in the box, h and v. Before the first scan
-   the slot holds the static cool-grey "No Scan yet" text and dim blue-grey
-   lattice (no glow, no timer) matching the non-green Done cells; the live
-   loader mounts gently when an outcome starts showing - a 260ms fade plus a
-   small rise - and the done/error marks keep their green/red. */
+   the slot holds the static white "No Scan yet" lattice (no glow, no timer);
+   the live loader mounts gently when an outcome starts showing - a 260ms
+   fade plus a small rise - and the done/error marks keep their green/red. */
 .panel-loader {
   flex: 1 1 auto;
   min-width: 0;
@@ -323,13 +284,13 @@
   justify-content: center;
   padding: 0 6px;
   border-radius: 12px;
-  background: var(--surface);
-  color: #a9c1dc;
+  background: #1c1c1f;
+  color: #adb0b9;
   box-shadow:
-    inset 0 0 0 1px rgba(170, 220, 255, 0.2),
-    inset 0 2px 1px -1px rgba(255, 255, 255, 0.1),
-    0 2px 4px rgba(0, 8, 20, 0.25),
-    0 8px 20px rgba(0, 8, 20, 0.2);
+    inset 0 0 0 1px rgba(245, 245, 245, 0.08),
+    inset 0 2px 1px -1px rgba(255, 255, 255, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 3px 8px rgba(0, 0, 0, 0.04);
 }
 
 .panel-loader-live {
@@ -361,7 +322,7 @@
 }
 
 .panel-loader .lattice-loader__timer {
-  color: rgba(225, 240, 255, 0.86);
+  color: rgba(255, 255, 255, 0.78);
   opacity: 1;
 }
 
