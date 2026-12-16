@@ -205,6 +205,8 @@ export function App() {
                 glow={1}
                 followMouse
                 proximity={250}
+                autoAnimate
+                speed={0.9}
                 onClick={dismissBuiltBy}
               >
                 Built by

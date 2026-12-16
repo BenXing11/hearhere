@@ -407,15 +407,14 @@ body {
 }
 
 /* The SpecularButton keeps its supplied configuration verbatim (4% white
-   tint, idleIntensity 0.35, glow 1) and its component code is untouched.
-   The supplied glass surface reads almost transparent on the dark grid and
-   its idle shader halo is faint, so the wrapper supplies the opaque host
-   surface and the visible white bloom here, scoped to this one button. The
-   WebGL rim/press flare still draws above the fill. */
+   tint, lineColor #9acbf2) and its component code is untouched; autoAnimate
+   loops that blue rim highlight + glow around the button at the same level
+   the cursor raises, so no static halo is needed here. The wrapper only
+   supplies the host surface - a touch darker than the panel rows - because
+   the supplied 4% glass tint reads almost transparent on the dark grid.
+   The WebGL rim/press flare still draws above the fill. */
 .built-by-slot .specular-button {
-  background: #1c1c1f;
-  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.55))
-    drop-shadow(0 0 22px rgba(255, 255, 255, 0.25));
+  background: #151517;
 }
 
 /* The demo page appears without its fade when the visitor asks for less
