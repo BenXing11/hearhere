@@ -1522,8 +1522,8 @@ const Lanyard = ({
       toPointer(event);
       const hit = pickCard();
       if (!hit) return;
-      /* A press on the card must not reach the window-level CursorGrid
-         pointer listener, which otherwise pulses the background. Presses
+      /* A press on the card must not reach the window-level PatternWaves
+         pointer listener, which otherwise ripples the background. Presses
          anywhere else on the canvas still bubble through. */
       event.stopPropagation();
       sim.grab = {

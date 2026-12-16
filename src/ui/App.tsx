@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import ControlPanel from './ControlPanel';
-import CursorGrid from './CursorGrid';
 import FoldText from './FoldText';
 import Lanyard from './Lanyard';
+import PatternWaves from './PatternWaves';
 import SpecularButton from './SpecularButton';
 import { Stage } from './Stage';
 import WarpText from './WarpText';
@@ -104,24 +104,18 @@ export function App() {
 
   return (
     <div className="pattern-page">
-      {/* reactbits CursorGrid configured wrapper. Only change: the demo's
-          fixed 600px height becomes the full viewport. The click pulse is
-          paced to CursorGrid's own 1.4 s reveal so both animations run at
-          the same speed. */}
+      {/* reactbits PatternWaves configured wrapper. Only change: the demo's
+          fixed 600px height becomes the full viewport behind the shell. */}
       <div style={{ width: '100%', height: '100%', position: 'relative' }}>
-        <CursorGrid
-          cellSize={60}
-          color="#afd3ef"
-          highlight="area"
-          gridStyle="lines"
-          radius={140}
-          holdTime={300}
-          fadeDuration={800}
-          fillOpacity={0.06}
-          gridOpacity={0.08}
-          spotlight={0.6}
-          clickPulse
-          pulseDuration={1.4}
+        <PatternWaves
+          preset="silk"
+          color="#acd3f2"
+          backgroundColor="#000000"
+          fade="edges"
+          interactive
+          cursorSize={50}
+          cursorStrength={0.35}
+          speed={0.55}
         />
       </div>
       {/* Wordmark, top left. */}

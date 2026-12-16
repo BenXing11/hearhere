@@ -105,8 +105,8 @@ export const Stage = memo(function Stage({
         </div>
       )}
 
-      {/* No stopPropagation on purpose: the CursorGrid background listens on
-          window, so toggling pulses the grid like every other press. */}
+      {/* No stopPropagation on purpose: the PatternWaves background listens on
+          window, so toggling ripples the waves like every other press. */}
       <button
         type="button"
         role="switch"
