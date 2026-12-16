@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import * as THREE from 'three';
 
@@ -41,6 +41,10 @@ export interface LanyardProps {
   breeze?: number;
   interactive?: boolean;
   intro?: boolean;
+  /** False keeps the lanyard hidden and idle. Flipping to true drops the
+   *  whole lanyard in from above the top edge, then hands over to the normal
+   *  hanging simulation. */
+  revealed?: boolean;
   className?: string;
   style?: CSSProperties;
 }
@@ -66,6 +70,7 @@ interface Settings {
   breeze: number;
   interactive: boolean;
   intro: boolean;
+  revealed: boolean;
 }
 
 interface Images {
@@ -198,6 +203,11 @@ const FACE_WIDTH = 1024;
 const PULL_MARGIN = 0.08;
 const PULL_BOTTOM_SLACK = 0.34;
 const CARD_PAD = 0.06;
+// Reveal drop: how long the descent from above the top edge takes, and how
+// far above its resting anchor the lanyard starts (world units of extra
+// clearance so the card starts completely off screen).
+const DROP_MS = 700;
+const DROP_LIFT = 0.3;
 
 const FINISHES: Record<string, FinishLook> = {
   glossy: { roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, foil: 0, anisotropy: 0 },
@@ -934,6 +944,7 @@ const Lanyard = ({
   breeze = 0.5,
   interactive = true,
   intro = true,
+  revealed = true,
   className = '',
   style
 }: LanyardProps) => {
@@ -961,10 +972,13 @@ const Lanyard = ({
     elasticity,
     breeze,
     interactive,
-    intro
+    intro,
+    revealed
   };
 
-  useEffect(() => {
+  // Layout effect so reveal changes are applied (raised, rendered above the
+  // canvas) before the browser paints the newly visible canvas.
+  useLayoutEffect(() => {
     applyRef.current?.();
   });
 
@@ -1089,6 +1103,10 @@ const Lanyard = ({
     let visible = true;
     let alive = true;
     let placed = false;
+    let revealedState = false;
+    let drop: { start: number; duration: number; distance: number } | null = null;
+    const restAnchor = new THREE.Vector3();
+    let dropDistance = 0;
     let hovering = false;
     let press: Press | null = null;
     let imageToken = 0;
@@ -1148,9 +1166,32 @@ const Lanyard = ({
       const cardTop = viewHeight / 2 - viewHeight * ropeDrop;
       const hangTop = cardTop + (layout.hangY - layout.height / 2);
       sim.anchor.set(anchorX, anchorY, 0);
+      restAnchor.set(anchorX, anchorY, 0);
+      // Reveal lift: from this far above the resting anchor the whole strap
+      // and card start clear above the canvas's top edge.
+      dropDistance = viewHeight * ropeDrop + layout.height + DROP_LIFT;
       configureSimulation(sim, layout, anchorY - hangTop);
       sim.nodes[0].copy(sim.anchor);
       sim.previous[0].copy(sim.anchor);
+    };
+
+    const startDrop = () => {
+      if (!placed) return;
+      drop = null;
+      if (reducedMotion) {
+        sim.anchor.copy(restAnchor);
+        placeHanging(sim, layout, false);
+        sim.calm = 0;
+        render();
+        return;
+      }
+      sim.anchor.copy(restAnchor);
+      sim.anchor.y += dropDistance;
+      placeHanging(sim, layout, false);
+      sim.calm = 0;
+      drop = { start: performance.now(), duration: DROP_MS, distance: dropDistance };
+      render();
+      start();
     };
 
     const apply = () => {
@@ -1175,10 +1216,11 @@ const Lanyard = ({
       if (framingKey !== applied.framingKey) {
         frameView();
         if (!placed) {
-          placeHanging(sim, layout, s.intro && !reducedMotion);
-          placed = true;
-        } else if (layoutKey !== applied.layoutKey) {
           placeHanging(sim, layout, false);
+          placed = true;
+        } else if (layoutKey !== applied.layoutKey || drop) {
+          if (drop) startDrop();
+          else placeHanging(sim, layout, false);
         }
       }
 
@@ -1228,8 +1270,12 @@ const Lanyard = ({
       }
       canvas.style.touchAction = s.interactive ? 'pan-y' : 'auto';
 
+      if (s.revealed && !revealedState) {
+        revealedState = true;
+        startDrop();
+      }
       applied = { layoutKey, framingKey, imageKey, faceKey, strapColor: s.strapColor, strapScale };
-      start();
+      if (revealedState) start();
     };
 
     const points = Array.from({ length: SAMPLES }, () => new THREE.Vector3());
@@ -1396,6 +1442,25 @@ const Lanyard = ({
       const dt = Math.min(1 / 30, Math.max(1 / 240, (now - last) / 1000));
       last = now;
       time += dt;
+      if (drop) {
+        // The anchor descends from above the top edge with a gravity-like
+        // ease-in; the card follows through the rope constraint and the
+        // normal physics supply the lag and settle once the anchor stops.
+        const progress = clamp((now - drop.start) / drop.duration, 0, 1);
+        const fall = progress * progress;
+        sim.anchor.set(restAnchor.x, restAnchor.y + drop.distance * (1 - fall), 0);
+        sim.nodes[0].copy(sim.anchor);
+        sim.previous[0].copy(sim.anchor);
+        if (progress >= 1) {
+          sim.anchor.copy(restAnchor);
+          sim.nodes[0].copy(sim.anchor);
+          sim.previous[0].copy(sim.anchor);
+          drop = null;
+        }
+      } else if (sim.nodes[0].distanceToSquared(restAnchor) > 1e-10) {
+        sim.anchor.copy(restAnchor);
+        sim.nodes[0].copy(sim.anchor);
+      }
       const current = physics();
       stepSimulation(sim, dt, current, time);
       const body = sim.body;
@@ -1409,6 +1474,9 @@ const Lanyard = ({
     };
 
     const start = () => {
+      // Stay completely idle until revealed; the hidden canvas must not burn
+      // frames or drift while it waits behind the button.
+      if (!revealedState) return;
       if (raf || !visible || !alive) return;
       sim.calm = 0;
       last = performance.now();

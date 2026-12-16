@@ -21,6 +21,10 @@ const LANYARD_STRAP_LENGTH = 0.4;
 const LANYARD_ROPE_DROP = (0.12 + 0.3 * LANYARD_STRAP_LENGTH) * 0.5;
 const LANYARD_MAX_CARD_H = 240;
 const LANYARD_MIN_CARD_H = 140;
+// The "Built by" button greets the visitor in the lanyard's place. On click
+// it fades away gently, and this long after the click (ms) the lanyard starts
+// its drop from above the page edge.
+const LANYARD_REVEAL_DELAY = 1500;
 
 /**
  * The shell. Layout only — the stage mounts once and its DOM handles are lent
@@ -49,6 +53,24 @@ export function App() {
 
   const slotRef = useRef<HTMLDivElement>(null);
   const [lanyardSize, setLanyardSize] = useState(0.3);
+
+  /* Lanyard reveal: hidden by default behind the "Built by" button. A click
+     fades the button out and starts the reveal timer; when it fires the
+     lanyard drops in from above the top edge. */
+  const [builtByDismissed, setBuiltByDismissed] = useState(false);
+  const [lanyardRevealed, setLanyardRevealed] = useState(false);
+  const revealTimer = useRef<number | null>(null);
+  const dismissBuiltBy = () => {
+    if (builtByDismissed) return;
+    setBuiltByDismissed(true);
+    revealTimer.current = window.setTimeout(() => setLanyardRevealed(true), LANYARD_REVEAL_DELAY);
+  };
+  useEffect(
+    () => () => {
+      if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
+    },
+    []
+  );
 
   useLayoutEffect(() => {
     const slot = slotRef.current;
@@ -153,11 +175,29 @@ export function App() {
             canvas runs down over the panel, so the card can be dragged across
             the panel's text and buttons. Lanyard clips the canvas's paint/hit
             region to the card, ring, clamp and strap every frame. Its rest
-            size is solved in the effect above so the card still hangs clear
-            above the panel at every width; strapLength 0.4 leaves a stretch
-            of rope visible above the clamp. The colour back is active, and
-            /lanyard-back-mono.png sits ready for a one-line swap. */}
-        <div className="lanyard-slot" ref={slotRef}>
+            size is solved in the effect above so the card hangs with its
+            bottom level with the DEMO/PROTOTYPE heading at every width;
+            strapLength 0.4 leaves a stretch of rope visible above the clamp.
+            The colour back is active, and /lanyard-back-mono.png sits ready
+            for a one-line swap. Until "Built by" is clicked the lanyard is
+            hidden and that button sits in its place. */}
+        <div
+          className="lanyard-slot"
+          ref={slotRef}
+          data-revealed={lanyardRevealed ? '' : undefined}
+        >
+          {!lanyardRevealed && (
+            <div className="built-by-slot" data-dismissed={builtByDismissed ? '' : undefined}>
+              <button
+                type="button"
+                className="built-by"
+                onClick={dismissBuiltBy}
+                disabled={builtByDismissed}
+              >
+                Built by
+              </button>
+            </div>
+          )}
           <Lanyard
             frontImage="/lanyard-front.png"
             backImage="/lanyard-back-color.png"
@@ -165,6 +205,7 @@ export function App() {
             anchor="right"
             strapLength={LANYARD_STRAP_LENGTH}
             breeze={1}
+            revealed={lanyardRevealed}
           />
         </div>
       </div>
