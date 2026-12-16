@@ -1,0 +1,24 @@
+import FaultyTerminal from './FaultyTerminal';
+
+<div style={{ width: '100%', height: '600px', position: 'relative' }}>
+  <FaultyTerminal
+    tint="#9acbf2"
+    glyphs="characters"
+    scale={3.2}
+    digitSize={1.65}
+    timeScale={1.1}
+    brightness={0.75}
+    glow={0.5}
+    persistence={0.6}
+    mouseStrength={0.5}
+    mouseGlow={0.6}
+    curvature={0.1}
+    vignette={0.52}
+    clickEffect="degauss"
+    scanlineIntensity={0.55}
+    glitchAmount={2.9}
+    noiseAmp={0.8}
+    chromaticAberration={0.4}
+    lightMode
+/>
+</div>
