@@ -10,6 +10,10 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 - Tesseract.js (latest), English only
 - MediaPipe Hand Landmarker (@mediapipe/tasks-vision), not the legacy Hands package
 - Web speechSynthesis
+- Supplied reactbits UI components (FaultyTerminal, WarpText, FoldText,
+  ShinyText, BlurText, GlideSelect, SpecularButton, Lanyard, Magnet,
+  LatticeLoader) are vendored in src/ui; their sources/configs live in
+  reactbits/.
 - server/: one small Node (Express) service. Serves the built app and
   POST /api/explain. Groq openai/gpt-oss-20b: reasoning_effort "low",
   include_reasoning false, max_completion_tokens 1024, temperature 0.6,
@@ -19,6 +23,8 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   logs or commits.
 
 ## Architecture
+- No debug panel or debug toggle: the shell exposes scan, camera/demo, mouse
+  and language controls only.
 - Capture once, then point. No continuous OCR.
 - src/core (camera, ocr, orientation, tracking, pointing, speech, explain,
   state) holds all logic and stays framework-free: it must not import React
@@ -46,8 +52,8 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 - Per-frame work must NOT go through React state: fingertip position,
   hover outline, dwell ring, word-box highlighting, video/canvas drawing.
   The controller drives these imperatively on the overlay canvas.
-- React owns only the shell: layout, buttons (scan, debug, mode), language
-  picker, status messages, definition card (event-driven, not per-frame).
+- React owns only the shell: layout, buttons (scan, camera/demo, mouse),
+  language picker, status messages, definition card (event-driven, not per-frame).
 - Never remount the video element or overlay canvas; the stage mounts once
   and only attribute toggles are allowed on it.
 - Camera stream, MediaPipe and Tesseract initialise once; the controller
