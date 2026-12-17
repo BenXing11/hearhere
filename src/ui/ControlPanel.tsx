@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { languages } from '../../shared/languages.mjs';
 import BlurText from './BlurText';
@@ -128,8 +128,10 @@ function SwitchRow({
   );
 }
 
-/* The scan loader is the real one now: Scan calls controller.scan() and the
-   LatticeLoader's status follows the store's scan outcome. Every click bumps
+/* The scan loader is the real one now: Scan and the Space shortcut both call
+   controller.scan(), and the controller publishes every scan's lifecycle
+   (start/done/error) to the store subscriber, so the LatticeLoader follows
+   the scan itself rather than whichever control began it. Every start bumps
    scanRun so the loader remounts and its timer restarts at zero without
    replaying the wrapper's one-time entrance animation. Switching the input
    parks it back at idle - a language switch keeps the same page and scan, so
@@ -146,25 +148,30 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
   const [subtitleDone, setSubtitleDone] = useState(false);
   const [scan, setScan] = useState<ScanView>('idle');
   const [scanRun, setScanRun] = useState(0);
-  const runRef = useRef(0);
 
   // A new source means the last scan no longer describes it; a language
   // switch keeps the same page and scan, changing only the explanation.
   useEffect(() => {
-    runRef.current += 1;
     setScan('idle');
   }, [snap.mode]);
 
+  // Follow scans from every source (button click or Space shortcut).
+  useEffect(
+    () =>
+      controller.subscribeScan(event => {
+        if (event === 'start') {
+          setScan('working');
+          setScanRun(r => r + 1);
+        } else {
+          setScan(event);
+        }
+      }),
+    []
+  );
+
   const startScan = () => {
     if (!scanArmed(store.get().state)) return;
-    const run = ++runRef.current;
-    setScan('working');
-    setScanRun(r => r + 1);
-    void controller.scan().then(() => {
-      if (runRef.current !== run) return;
-      const after = store.get();
-      setScan(after.error || after.state === 'error' ? 'error' : 'done');
-    });
+    void controller.scan();
   };
 
   const mouseOn = demo ? true : snap.mouse;

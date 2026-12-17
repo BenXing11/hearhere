@@ -46,6 +46,9 @@ export interface CardView {
   place: CardPlace;
 }
 
+/** Scan lifecycle for the loader, published however the scan was started. */
+export type ScanEvent = 'start' | 'done' | 'error';
+
 /** The single app state store — core's, created once here. */
 export const store = createStore();
 
@@ -94,6 +97,9 @@ export class Controller {
   // Card pub/sub — ExplainCard subscribes with useSyncExternalStore.
   private card: CardView | null = null;
   private readonly cardListeners = new Set<() => void>();
+
+  // Scan pub/sub — the loader follows every scan, whether Scan or Space started it.
+  private readonly scanListeners = new Set<(event: ScanEvent) => void>();
 
   /* Lifecycle ---------------------------------------------------------------- */
 
@@ -244,6 +250,17 @@ export class Controller {
   private publishCard(view: CardView | null): void {
     this.card = view;
     for (const listener of this.cardListeners) listener();
+  }
+
+  /* Scan store ---------------------------------------------------------------- */
+
+  subscribeScan = (listener: (event: ScanEvent) => void): (() => void) => {
+    this.scanListeners.add(listener);
+    return () => this.scanListeners.delete(listener);
+  };
+
+  private publishScan(event: ScanEvent): void {
+    for (const listener of this.scanListeners) listener(event);
   }
 
   /* Pointing ------------------------------------------------------------------- */
@@ -572,11 +589,13 @@ export class Controller {
     unlockSpeech(); // the first Scan gesture also unlocks speechSynthesis
     if (this.mode === 'camera' && !this.mouseMode && handVisible(config.tracking.presenceHoldMs)) {
       store.set({ error: 'A hand is in view — move it out of the camera, then press Scan.' });
+      this.publishScan('error');
       return;
     }
     const sourceMode = this.mode;
     const token = ++this.scanToken;
     store.set({ state: 'scanning', error: null });
+    this.publishScan('start');
     try {
       await initOcr((progress) => {
         if (token === this.scanToken) store.set({ ocrProgress: progress });
@@ -584,13 +603,14 @@ export class Controller {
       if (token !== this.scanToken) return;
       store.set({ ocrProgress: null });
       const source = sourceMode === 'demo' ? this.hosts?.demoPage : this.hosts?.video;
-      if (!source) return;
+      if (!source) throw new Error('the page is not ready yet');
       const outcome = await scanFrame(source);
       if (token !== this.scanToken) return;
       this.pointing = createPointingState();
       this.overlay?.clearPointing(); // fresh words, fresh pointing
       this.cancelDefine();
       store.set({ state: 'ready', words: outcome.words, scan: outcome.stats });
+      this.publishScan('done');
     } catch (err) {
       if (token !== this.scanToken) return;
       const message = err instanceof Error ? err.message : String(err);
@@ -600,6 +620,7 @@ export class Controller {
         scan: null,
         error: `Scan failed — ${message}. Hold the page flat under the camera and try again.`,
       });
+      this.publishScan('error');
     }
   }
 
