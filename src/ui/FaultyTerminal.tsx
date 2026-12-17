@@ -39,10 +39,6 @@ export interface FaultyTerminalProps extends Omit<HTMLAttributes<HTMLDivElement>
   /** Upper bound on internal canvas pixels (width × height), independent of
    *  CSS size; keeps HiDPI and 4K full-viewport renders affordable. */
   maxPixels?: number;
-  /** Frame cap for ambient animation when the pointer is settled and no
-   *  click effect is playing. Interaction and click effects always run at
-   *  display rate. */
-  idleFps?: number;
   className?: string;
   style?: CSSProperties;
 }
@@ -78,7 +74,6 @@ type Settings = {
   lightMode: boolean;
   dpr?: number;
   maxPixels: number;
-  idleFps: number;
 };
 
 type Program = { program: WebGLProgram; uniforms: Record<string, WebGLUniformLocation | null> };
@@ -625,7 +620,6 @@ export default function FaultyTerminal({
   lightMode = false,
   dpr,
   maxPixels = 2_000_000,
-  idleFps = 30,
   className = '',
   style,
   ...rest
@@ -663,8 +657,7 @@ export default function FaultyTerminal({
     variation,
     lightMode,
     dpr,
-    maxPixels: Math.max(1, maxPixels),
-    idleFps: clamp(idleFps, 0, 60)
+    maxPixels: Math.max(1, maxPixels)
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -851,27 +844,12 @@ export default function FaultyTerminal({
       raf = 0;
       if (!visible || document.hidden) return;
       const s = settingsRef.current;
-      const targetX = pointer.inside ? pointer.x : 0.5;
-      const targetY = pointer.inside ? pointer.y : 0.5;
-      let clicking = false;
-      for (let k = 0; k < MAX_CLICKS; k++) {
-        clicking = clicking || (clicks[k * 4 + 3] > 0 && clock - clicks[k * 4 + 2] <= s.clickSeconds);
-      }
-      const pointerBusy =
-        Math.abs(targetX - mouse.x) + Math.abs(targetY - mouse.y) > 0.0001 ||
-        Math.abs((pointer.inside ? 1 : 0) - hover) > 0.001;
-      const interactive = pointerBusy || clicking || introClock < 1;
-      if (!interactive && s.idleFps > 0 && s.idleFps < 60 && last) {
-        const interval = 1000 / s.idleFps;
-        if (now - last < interval - 0.5) {
-          raf = requestAnimationFrame(frame);
-          return;
-        }
-      }
       const dt = last ? clamp((now - last) / 1000, 0.001, 1 / 20) : 1 / 60;
       last = now;
       clock += dt;
       if (!s.pause && !reduce) iTime += dt * s.timeScale;
+      const targetX = pointer.inside ? pointer.x : 0.5;
+      const targetY = pointer.inside ? pointer.y : 0.5;
       const follow = 1 - Math.exp(-dt / (pointer.inside ? 0.19988 : 0.6));
       mouse.x += (targetX - mouse.x) * follow;
       mouse.y += (targetY - mouse.y) * follow;
