@@ -399,7 +399,7 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
               status="idle"
               idleLabel="No Scan yet"
               pattern="orbit"
-              grid={3}
+              grid={4}
               shape="square"
               color="#adb0b9"
               cellSize={5}
@@ -421,7 +421,7 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
                 doneLabel="Done"
                 errorLabel="ERROR"
                 pattern="orbit"
-                grid={3}
+                grid={4}
                 shape="square"
                 doneColor="#22c55e"
                 errorColor="#ef4444"
