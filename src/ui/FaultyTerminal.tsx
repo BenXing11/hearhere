@@ -36,6 +36,13 @@ export interface FaultyTerminalProps extends Omit<HTMLAttributes<HTMLDivElement>
   variation?: number;
   lightMode?: boolean;
   dpr?: number;
+  /** Upper bound on internal canvas pixels (width × height), independent of
+   *  CSS size; keeps HiDPI and 4K full-viewport renders affordable. */
+  maxPixels?: number;
+  /** Frame cap for ambient animation when the pointer is settled and no
+   *  click effect is playing. Interaction and click effects always run at
+   *  display rate. */
+  idleFps?: number;
   className?: string;
   style?: CSSProperties;
 }
@@ -70,6 +77,8 @@ type Settings = {
   variation?: number;
   lightMode: boolean;
   dpr?: number;
+  maxPixels: number;
+  idleFps: number;
 };
 
 type Program = { program: WebGLProgram; uniforms: Record<string, WebGLUniformLocation | null> };
@@ -350,10 +359,7 @@ float displace(vec2 look) {
   return sin(look.y * 20.0 + iTime) * 0.0125 * onOff(4.0, 2.0, 0.8) * (1.0 + cos(iTime * 60.0)) * window;
 }
 
-vec2 getLight(vec2 p) {
-  float bar = step(mod(p.y + time * 20.0, 1.0), 0.2) * 0.4 + 1.0;
-  bar *= uScanlineIntensity;
-
+vec2 lightCoord(vec2 p) {
   float displacement = displace(p);
   p.x += displacement;
 
@@ -363,15 +369,25 @@ vec2 getLight(vec2 p) {
   }
 
   p.x += clickTear;
+  return p;
+}
 
-  float middle = digit(p);
+float lightBar(vec2 p) {
+  float bar = step(mod(p.y + time * 20.0, 1.0), 0.2) * 0.4 + 1.0;
+  return bar * uScanlineIntensity;
+}
 
+float lightHalo(vec2 p) {
   const float off = 0.002;
-  float sum = digit(p + vec2(-off, -off)) + digit(p + vec2(0.0, -off)) + digit(p + vec2(off, -off)) +
-              digit(p + vec2(-off, 0.0)) + digit(p + vec2(0.0, 0.0)) + digit(p + vec2(off, 0.0)) +
-              digit(p + vec2(-off, off)) + digit(p + vec2(0.0, off)) + digit(p + vec2(off, off));
+  return digit(p + vec2(-off, -off)) + digit(p + vec2(0.0, -off)) + digit(p + vec2(off, -off)) +
+         digit(p + vec2(-off, 0.0)) + digit(p + vec2(0.0, 0.0)) + digit(p + vec2(off, 0.0)) +
+         digit(p + vec2(-off, off)) + digit(p + vec2(0.0, off)) + digit(p + vec2(off, off));
+}
 
-  return vec2(0.9 * middle, sum * 0.1 * bar);
+vec2 getLight(vec2 p) {
+  float bar = lightBar(p);
+  vec2 q = lightCoord(p);
+  return vec2(0.9 * digit(q), lightHalo(q) * 0.1 * bar);
 }
 
 float glowAt(vec2 p) {
@@ -448,7 +464,11 @@ void main() {
 
   vec2 p = uv * uScale;
   pixelHeat = 0.0;
-  vec2 lightG = getLight(p);
+  float gBar = lightBar(p);
+  vec2 gPos = lightCoord(p);
+  float gCore = digit(gPos);
+  float gHalo = lightHalo(gPos) * 0.1 * gBar;
+  vec2 lightG = vec2(0.9 * gCore, gHalo);
   float heat = pixelHeat;
   vec2 lightR = lightG;
   vec2 lightB = lightG;
@@ -456,8 +476,16 @@ void main() {
   float split = uChromaticAberration + clickSplit * 6.0;
   if (split != 0.0) {
     vec2 ca = vec2(split) / iResolution.xy;
-    lightR = getLight(p + ca);
-    lightB = getLight(p - ca);
+    if (clickSplit > 0.0) {
+      // Degauss burst: the fringe is wide enough to sample each channel fully.
+      lightR = getLight(p + ca);
+      lightB = getLight(p - ca);
+    } else {
+      // Ambient chromatic fringe: the shift is sub-pixel, so reuse the halo
+      // and shift only the core — same look, ~40% of the digit() work.
+      lightR = vec2(0.9 * digit(lightCoord(p + ca)), gHalo);
+      lightB = vec2(0.9 * digit(lightCoord(p - ca)), gHalo);
+    }
   }
 
   if (uGlow > 0.0) {
@@ -596,6 +624,8 @@ export default function FaultyTerminal({
   variation,
   lightMode = false,
   dpr,
+  maxPixels = 2_000_000,
+  idleFps = 30,
   className = '',
   style,
   ...rest
@@ -632,7 +662,9 @@ export default function FaultyTerminal({
     clickSeconds: CLICK_SECONDS[clickEffect] ?? 1,
     variation,
     lightMode,
-    dpr
+    dpr,
+    maxPixels: Math.max(1, maxPixels),
+    idleFps: clamp(idleFps, 0, 60)
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -803,7 +835,9 @@ export default function FaultyTerminal({
       const s = settingsRef.current;
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
-      view.ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      const desired = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      const budget = Math.sqrt(s.maxPixels / Math.max(1, view.width * view.height));
+      view.ratio = Math.max(0.5, Math.min(desired, budget));
       view.columns = Math.min(1, view.width / view.height / 1.5);
       canvas.width = Math.max(1, Math.round(view.width * view.ratio));
       canvas.height = Math.max(1, Math.round(view.height * view.ratio));
@@ -817,12 +851,27 @@ export default function FaultyTerminal({
       raf = 0;
       if (!visible || document.hidden) return;
       const s = settingsRef.current;
+      const targetX = pointer.inside ? pointer.x : 0.5;
+      const targetY = pointer.inside ? pointer.y : 0.5;
+      let clicking = false;
+      for (let k = 0; k < MAX_CLICKS; k++) {
+        clicking = clicking || (clicks[k * 4 + 3] > 0 && clock - clicks[k * 4 + 2] <= s.clickSeconds);
+      }
+      const pointerBusy =
+        Math.abs(targetX - mouse.x) + Math.abs(targetY - mouse.y) > 0.0001 ||
+        Math.abs((pointer.inside ? 1 : 0) - hover) > 0.001;
+      const interactive = pointerBusy || clicking || introClock < 1;
+      if (!interactive && s.idleFps > 0 && s.idleFps < 60 && last) {
+        const interval = 1000 / s.idleFps;
+        if (now - last < interval - 0.5) {
+          raf = requestAnimationFrame(frame);
+          return;
+        }
+      }
       const dt = last ? clamp((now - last) / 1000, 0.001, 1 / 20) : 1 / 60;
       last = now;
       clock += dt;
       if (!s.pause && !reduce) iTime += dt * s.timeScale;
-      const targetX = pointer.inside ? pointer.x : 0.5;
-      const targetY = pointer.inside ? pointer.y : 0.5;
       const follow = 1 - Math.exp(-dt / (pointer.inside ? 0.19988 : 0.6));
       mouse.x += (targetX - mouse.x) * follow;
       mouse.y += (targetY - mouse.y) * follow;

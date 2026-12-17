@@ -145,8 +145,11 @@ export function App() {
 
   return (
     <div className="pattern-page">
-      {/* reactbits FaultyTerminal configured wrapper. Only change: the demo's
-          fixed 600px height becomes the full viewport behind the shell. */}
+      {/* reactbits FaultyTerminal configured wrapper. Only changes: the demo's
+          fixed 600px height becomes the full viewport behind the shell, the
+          internal buffer is capped at 2M pixels (HiDPI/4K full-screen), and
+          ambient frames cap at 30fps (pointer/click effects still run at
+          display rate). */}
       <div style={{ width: '100%', height: '100%', position: 'relative' }}>
         <FaultyTerminal
           tint="#9acbf2"
@@ -167,6 +170,8 @@ export function App() {
           noiseAmp={0.8}
           chromaticAberration={0.4}
           lightMode
+          maxPixels={2_000_000}
+          idleFps={30}
         />
       </div>
       {/* Subtle frosted box behind the control panel. Sits above the terminal
