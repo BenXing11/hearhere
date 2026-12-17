@@ -27,6 +27,13 @@ const LANYARD_MIN_CARD_H = 140;
 // its drop from above the page edge.
 const LANYARD_REVEAL_DELAY = 1500;
 
+/* The frosted box around the control panel (not the Built by / lanyard strip
+   above it). Measured from the real panel box and padded on every side; the
+   horizontal pad stays under the page gutter so the box never reaches the
+   camera frame. */
+const PANEL_VEIL_PAD_X = 14;
+const PANEL_VEIL_PAD_Y = 16;
+
 /**
  * The shell. Layout only — the stage mounts once and its DOM handles are lent
  * to the controller on mount; every panel reads the store it needs and all
@@ -54,6 +61,33 @@ export function App() {
 
   const slotRef = useRef<HTMLDivElement>(null);
   const [lanyardSize, setLanyardSize] = useState(0.3);
+  const veilRef = useRef<HTMLDivElement>(null);
+
+  /* Keep the frosted panel box wrapped around the panel at every width and
+     however the panel reflows (instruction wrap, extra camera row, loader). */
+  useLayoutEffect(() => {
+    const veil = veilRef.current;
+    const tagline = slotRef.current?.parentElement?.querySelector<HTMLElement>('.tagline');
+    const panel = tagline?.querySelector<HTMLElement>('.panel');
+    if (!veil || !tagline || !panel) return undefined;
+    const measure = () => {
+      const rect = panel.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      veil.style.left = `${rect.left - PANEL_VEIL_PAD_X}px`;
+      veil.style.top = `${rect.top - PANEL_VEIL_PAD_Y}px`;
+      veil.style.width = `${rect.width + PANEL_VEIL_PAD_X * 2}px`;
+      veil.style.height = `${rect.height + PANEL_VEIL_PAD_Y * 2}px`;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    observer.observe(tagline);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
 
   /* Lanyard reveal: hidden by default behind the "Built by" button. A click
      fades the button out and starts the reveal timer; when it fires the
@@ -128,6 +162,11 @@ export function App() {
           lightMode
         />
       </div>
+      {/* Subtle frosted box behind the control panel. Sits above the terminal
+          canvas (so the background is still visible, just a touch softer and
+          dimmer inside the box) and below the shell, with pointer events off
+          so clicks still reach the window-level degauss listener. */}
+      <div className="panel-veil" ref={veilRef} aria-hidden="true" />
       {/* Wordmark, top left. */}
       <div className="logo">
         <WarpText

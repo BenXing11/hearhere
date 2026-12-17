@@ -34,6 +34,34 @@ body {
   background: #000;
 }
 
+/* Frosted box behind the control panel. It covers only the panel (heading,
+   instruction, rows and scan/loader), never the Built by / lanyard strip. The
+   backdrop blur softens the FaultyTerminal glyphs and its degauss bursts just
+   inside the rectangle; the light dark tint keeps them a little dimmer. The
+   veil stays below the shell and takes no pointer events, so every click still
+   triggers the terminal's degauss animation and the panel stays clickable.
+   (Bounds are written by App.tsx from the panel's real box.) */
+.panel-veil {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  border-radius: 20px;
+  border: 1px solid rgba(154, 203, 242, 0.16);
+  background: linear-gradient(
+    180deg,
+    rgba(13, 19, 28, 0.3),
+    rgba(5, 8, 13, 0.22)
+  );
+  -webkit-backdrop-filter: blur(1.5px) brightness(0.92) saturate(0.94);
+  backdrop-filter: blur(1.5px) brightness(0.92) saturate(0.94);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 18px 48px -18px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
 /* Wordmark: top-left, close to the edges. The box is 4.7em of the same clamp
    used by WarpText's fontSize prop, so it tracks the word's actual size at
    every viewport; height is 1.45em (set inline) so the word sits just inside
