@@ -1,13 +1,14 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 
 /**
- * Hand tracking worker: MediaPipe's WASM/model load, GPU/CPU fallback and
- * per-frame inference all run here, off the main thread. The main thread
- * only hands over a downscaled ImageBitmap per video frame and receives the
- * fingertip sample in camera-image pixels.
+ * Hand tracking worker: MediaPipe's WASM/model load and per-frame inference
+ * all run here, off the main thread, on the CPU (WASM/XNNPACK) delegate.
+ * The GPU delegate is deliberately avoided: its graph/shaders compile lazily
+ * on the first inference, stalling the compositor for seconds right after
+ * camera permission is accepted. The main thread only hands over a
+ * downscaled ImageBitmap per video frame and receives the fingertip sample
+ * in camera-image pixels.
  */
-
-export type TrackingDelegate = 'GPU' | 'CPU';
 
 export interface TrackingInitMessage {
   type: 'init';
@@ -16,7 +17,6 @@ export interface TrackingInitMessage {
   numHands: number;
   minHandDetectionConfidence: number;
   minTrackingConfidence: number;
-  cpuFallbackAfterErrors: number;
 }
 
 export interface TrackingFrameMessage {
@@ -34,7 +34,6 @@ export type TrackingRequest = TrackingInitMessage | TrackingFrameMessage;
 
 export interface TrackingReadyMessage {
   type: 'ready';
-  delegate: TrackingDelegate;
 }
 
 export interface TrackingSampleMessage {
@@ -44,7 +43,6 @@ export interface TrackingSampleMessage {
   present: boolean;
   x: number;
   y: number;
-  delegate: TrackingDelegate;
 }
 
 /** Reply that releases the main thread's single in-flight frame slot. */
@@ -95,21 +93,15 @@ const FINGERTIP = 8; // INDEX_FINGER_TIP
 
 let options: TrackingInitMessage | null = null;
 let landmarker: HandLandmarker | null = null;
-let delegateUsed: TrackingDelegate = 'GPU';
-let cpuFallbackTried = false;
-let consecutiveErrors = 0;
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-async function createLandmarker(
-  init: TrackingInitMessage,
-  delegate: TrackingDelegate,
-): Promise<HandLandmarker> {
+async function createLandmarker(init: TrackingInitMessage): Promise<HandLandmarker> {
   const fileset = await FilesetResolver.forVisionTasks(init.wasmPath);
   return HandLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: init.modelPath, delegate },
+    baseOptions: { modelAssetPath: init.modelPath, delegate: 'CPU' },
     runningMode: 'VIDEO',
     numHands: init.numHands,
     minHandDetectionConfidence: init.minHandDetectionConfidence,
@@ -120,31 +112,10 @@ async function createLandmarker(
 async function initialize(init: TrackingInitMessage): Promise<void> {
   options = init;
   try {
-    try {
-      landmarker = await createLandmarker(init, 'GPU');
-      delegateUsed = 'GPU';
-    } catch {
-      landmarker = await createLandmarker(init, 'CPU');
-      delegateUsed = 'CPU';
-    }
-    scope.postMessage({ type: 'ready', delegate: delegateUsed });
+    landmarker = await createLandmarker(init);
+    scope.postMessage({ type: 'ready' });
   } catch (err) {
     scope.postMessage({ type: 'error', message: errorMessage(err) });
-  }
-}
-
-/** Swap the GPU landmarker for a CPU one after repeated inference failures. */
-async function fallBackToCpu(): Promise<void> {
-  if (cpuFallbackTried || delegateUsed === 'CPU' || !options) return;
-  cpuFallbackTried = true;
-  const failed = landmarker;
-  landmarker = null; // frames are skipped until the swap completes
-  try {
-    landmarker = await createLandmarker(options, 'CPU');
-    delegateUsed = 'CPU';
-    failed?.close();
-  } catch {
-    // CPU also failed: the loop keeps skipping frames, as before.
   }
 }
 
@@ -168,13 +139,7 @@ function onFrame(msg: TrackingFrameMessage): void {
         x = tip.x * msg.vw;
         y = tip.y * msg.vh;
       }
-      consecutiveErrors = 0;
     } catch {
-      consecutiveErrors += 1;
-      if (consecutiveErrors >= options.cpuFallbackAfterErrors) {
-        consecutiveErrors = 0;
-        void fallBackToCpu();
-      }
       // Release the main thread's in-flight slot; skip this frame's sample.
       scope.postMessage({ type: 'frameDone', id: msg.id });
       return;
@@ -187,7 +152,6 @@ function onFrame(msg: TrackingFrameMessage): void {
       present,
       x,
       y,
-      delegate: delegateUsed,
     });
   } finally {
     bitmap.close();

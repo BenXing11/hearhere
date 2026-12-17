@@ -48,10 +48,6 @@ export const config = {
     /** Tracking confidence below which palm detection re-triggers (0-1).
      *  Default is 0.5; lower holds the lock through weaker frames. */
     minTrackingConfidence: 0.4,
-    /** Consecutive inference failures before swapping to the CPU
-     *  delegate. GPU failures usually surface at inference, not at
-     *  creation. */
-    cpuFallbackAfterErrors: 10,
   },
 
   pointing: {

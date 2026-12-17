@@ -2,7 +2,6 @@ import { config } from './config';
 import type { FingertipSample } from './types';
 import TrackingWorker from './tracking.worker?worker';
 import type {
-  TrackingDelegate,
   TrackingFrameDoneMessage,
   TrackingFrameMessage,
   TrackingFrameReply,
@@ -12,11 +11,12 @@ import type {
 
 /**
  * MediaPipe Hand Landmarker (VIDEO mode, one hand), running in a dedicated
- * worker so WASM/model loading and per-frame inference never block the main
- * thread. The worker serves the WASM and model from the project's public/
- * folder (no CDN, works offline) and receives a downscaled copy of each new
- * video frame. Landmark coordinates map back to full camera-image pixels.
- * Never mirrored.
+ * worker on its CPU (WASM/XNNPACK) delegate so WASM/model loading and
+ * per-frame inference never block the main thread or stall the GPU
+ * compositor. The worker serves the WASM and model from the project's
+ * public/ folder (no CDN, works offline) and receives a downscaled copy of
+ * each new video frame. Landmark coordinates map back to full camera-image
+ * pixels. Never mirrored.
  */
 
 let worker: Worker | null = null;
@@ -24,15 +24,9 @@ let readyPromise: Promise<void> | null = null;
 let resolveReady: (() => void) | null = null;
 let rejectReady: ((error: Error) => void) | null = null;
 let ready = false;
-let delegateUsed: TrackingDelegate = 'GPU';
 let lastPresentAt = Number.NEGATIVE_INFINITY;
 let nextFrameId = 0;
 const frameCallbacks = new Map<number, (reply: TrackingFrameReply) => void>();
-
-/** Which delegate the landmarker actually runs on, once loaded. */
-export function trackingDelegate(): 'GPU' | 'CPU' | null {
-  return ready ? delegateUsed : null;
-}
 
 /** True when a hand was seen within `holdMs`. Used to guard Scan. */
 export function handVisible(holdMs: number): boolean {
@@ -41,7 +35,6 @@ export function handVisible(holdMs: number): boolean {
 
 function handleMessage(msg: TrackingResponse): void {
   if (msg.type === 'ready') {
-    delegateUsed = msg.delegate;
     ready = true;
     const resolve = resolveReady;
     resolveReady = null;
@@ -73,9 +66,9 @@ function fail(error: Error): void {
 }
 
 /**
- * Create the landmarker once in the worker: GPU first, CPU as the fallback.
- * Safe to call repeatedly; concurrent callers wait on the same load. A failed
- * load tears the worker down so the next camera start can retry.
+ * Create the CPU landmarker once in the worker. Safe to call repeatedly;
+ * concurrent callers wait on the same load. A failed load tears the worker
+ * down so the next camera start can retry.
  */
 export function initTracking(): Promise<void> {
   if (readyPromise) return readyPromise;
@@ -104,7 +97,6 @@ export function initTracking(): Promise<void> {
     numHands: config.tracking.numHands,
     minHandDetectionConfidence: config.tracking.minHandDetectionConfidence,
     minTrackingConfidence: config.tracking.minTrackingConfidence,
-    cpuFallbackAfterErrors: config.tracking.cpuFallbackAfterErrors,
   };
   w.postMessage(init);
 

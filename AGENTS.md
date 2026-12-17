@@ -37,11 +37,14 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   the store and call controller actions — no logic inside components.
 - All coordinates are in camera-image pixels. Never mirror the video.
 - Hand tracking runs in a dedicated Web Worker (src/core/tracking.worker.ts):
-  MediaPipe WASM/model loading, GPU-to-CPU fallback and per-frame inference
-  stay off the main thread. The main thread posts one downscaled ImageBitmap
-  per new video frame (at most one in flight; frames are dropped while the
-  worker is busy) and maps the fingertip back to camera-image pixels. It
-  starts lazily on the first camera open and is terminated on detach.
+  MediaPipe WASM/model loading and per-frame inference stay off the main
+  thread, on MediaPipe's CPU (WASM/XNNPACK) delegate. Do not switch it back
+  to the GPU delegate: its lazy graph/shader compile on the first inference
+  stalls the compositor for seconds after camera permission, showing up as
+  stutters. The main thread posts one downscaled ImageBitmap per new video
+  frame (at most one in flight; frames are dropped while the worker is busy)
+  and maps the fingertip back to camera-image pixels. It starts lazily on the
+  first camera open and is terminated on detach.
 - The definition card resets the tagline's nowrap so explanations wrap inside
   the card (overflow-wrap: anywhere) instead of overflowing on one line.
 - Scans try quarter-turn orientations (sideways camera mounts read as flipped
