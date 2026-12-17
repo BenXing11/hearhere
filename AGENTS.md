@@ -36,6 +36,14 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   speech, definitions, demo mode) and imports no React. Components render
   the store and call controller actions — no logic inside components.
 - All coordinates are in camera-image pixels. Never mirror the video.
+- Hand tracking runs in a dedicated Web Worker (src/core/tracking.worker.ts):
+  MediaPipe WASM/model loading, GPU-to-CPU fallback and per-frame inference
+  stay off the main thread. The main thread posts one downscaled ImageBitmap
+  per new video frame (at most one in flight; frames are dropped while the
+  worker is busy) and maps the fingertip back to camera-image pixels. It
+  starts lazily on the first camera open and is terminated on detach.
+- The definition card resets the tagline's nowrap so explanations wrap inside
+  the card (overflow-wrap: anywhere) instead of overflowing on one line.
 - Scans try quarter-turn orientations (sideways camera mounts read as flipped
   garbage at ~40 mean confidence; upright reads ~90). The first candidate
   whose mean word confidence passes wins; the winner is remembered for the
@@ -87,6 +95,9 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 - Hand leaves: clear highlight, let the current word finish, cancel pending requests.
 - Any word in any order. No reading cursor.
 - Reading words aloud must keep working with no server and no connection.
+- Keyboard: Space triggers Scan unless a control has focus; M toggles
+  mouse-as-fingertip in camera mode (no-op in demo mode), and both are ignored
+  while typing or while a language/camera picker menu is open.
 
 ## Deploy
 - render.yaml: Node web service, `npm ci && npm run build`, `npm start`.

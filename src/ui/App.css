@@ -155,6 +155,10 @@ body {
   border-radius: 6px;
   background: #000;
   overflow: hidden;
+  /* .tagline sets nowrap for its one-line sentence; the frame is an absolute
+     child of it, so reset wrapping here for the definition card and the
+     frame's status/error messages. */
+  white-space: normal;
   /* The controller listens for mouse moves on the frame itself (demo page
      pointing, and mouse-as-fingertip in camera mode), so the frame opts back
      into pointer events. The FaultyTerminal and wordmark shaders listen on

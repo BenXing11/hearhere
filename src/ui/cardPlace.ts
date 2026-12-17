@@ -30,8 +30,13 @@ export interface CardPlace {
 }
 
 const GAP = 10;
-/** Rough card height, only for the above/below placement decision. */
-const EST_HEIGHT = 170;
+/**
+ * Rough card height for the above/below placement decision. Explanations
+ * wrap inside the card now, so a long one runs several lines (a 7-line
+ * answer measures ~210 px); reserving too little clips it at the frame's
+ * bottom edge.
+ */
+const EST_HEIGHT = 240;
 
 /**
  * Inline styles placing the card: below the word's line when there is

@@ -95,6 +95,7 @@ function SwitchRow({
   on,
   disabled = false,
   hint,
+  shortcut,
   onToggle
 }: {
   icon: ReactNode;
@@ -102,6 +103,7 @@ function SwitchRow({
   on: boolean;
   disabled?: boolean;
   hint?: string;
+  shortcut?: string;
   onToggle: () => void;
 }) {
   // The whole row is the switch; the track is a visual only, so the row can
@@ -111,6 +113,7 @@ function SwitchRow({
       type="button"
       role="switch"
       aria-checked={on}
+      aria-keyshortcuts={shortcut}
       className="panel-row"
       disabled={disabled}
       title={hint}
@@ -351,8 +354,9 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           hint={
             demo
               ? 'The mouse is always the fingertip on the demo page'
-              : 'Let the mouse act as the fingertip instead of a hand'
+              : 'Let the mouse act as the fingertip instead of a hand (M)'
           }
+          shortcut="M"
           onToggle={() => controller.setMouse(!snap.mouse)}
         />
       </div>
@@ -376,6 +380,8 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           <button
             type="button"
             className="panel-scan"
+            aria-keyshortcuts="Space"
+            title="Scan the page (Space)"
             disabled={!scanArmed(snap.state)}
             onClick={startScan}
           >

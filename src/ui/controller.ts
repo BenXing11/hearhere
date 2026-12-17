@@ -12,6 +12,7 @@ import { hasVoiceFor, initSpeech, speakExplanation, speakWord, unlockSpeech } fr
 import { createStore, type SourceMode } from '../core/state';
 import type { AppState, FingertipSample, PointingFrame, WordRecord } from '../core/types';
 import {
+  disposeTracking,
   handVisible,
   initTracking,
   startTrackingLoop,
@@ -148,6 +149,7 @@ export class Controller {
     this.scanToken += 1;
     this.cancelDefine();
     this.stopTrackingLoop();
+    disposeTracking();
     this.currentStream?.getTracks().forEach((t) => t.stop());
     this.currentStream = null;
     if (this.hosts) this.hosts.video.srcObject = null;
@@ -501,7 +503,7 @@ export class Controller {
         cameraId: cam.deviceId,
       });
       void this.refreshDevices();
-      void this.ensureTracking();
+      void this.ensureTracking(token);
     } catch (err) {
       if (token !== this.cameraToken) return;
       // A previously live stream must not keep running behind the error.
@@ -603,16 +605,21 @@ export class Controller {
 
   /* Tracking ---------------------------------------------------------------- */
 
-  private async ensureTracking(): Promise<void> {
+  private async ensureTracking(token: number): Promise<void> {
     if (this.trackingStarted) return;
     this.trackingStarted = true;
     try {
       await initTracking();
+      // Camera may have stopped, switched to demo, or a newer start may have
+      // claimed the loop while the worker was loading.
+      if (token !== this.cameraToken || this.mode !== 'camera' || this.trackingLoop) return;
       const video = this.hosts?.video;
       if (!video) return;
       this.trackingLoop = startTrackingLoop(video, (sample) => this.onHandSample(sample));
     } catch (err) {
+      if (token !== this.cameraToken || this.mode !== 'camera') return;
       const message = err instanceof Error ? err.message : String(err);
+      this.trackingStarted = false; // a later camera start may retry
       store.set({
         error: `Hand tracking failed to load — pointing is disabled. ${message}`,
       });
@@ -645,23 +652,43 @@ export class Controller {
     }
   }
 
-  /** Spacebar scans, unless the user is operating a control. */
+  /**
+   * Space scans (unless a control is focused); M toggles mouse-as-fingertip.
+   * Both shortcuts leave editable fields and an open language menu alone.
+   */
   private onKeyDown(e: KeyboardEvent): void {
-    if (e.code !== 'Space' || e.repeat) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target instanceof HTMLElement ? e.target : null;
-    if (
-      target &&
-      (target.tagName === 'SELECT' ||
-        target.tagName === 'INPUT' ||
-        target.tagName === 'BUTTON' ||
-        target.tagName === 'TEXTAREA' ||
-        target.isContentEditable)
-    ) {
+    if (e.code === 'Space') {
+      if (
+        target &&
+        (target.tagName === 'SELECT' ||
+          target.tagName === 'INPUT' ||
+          target.tagName === 'BUTTON' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!scanArmed(store.get().state)) return;
+      e.preventDefault();
+      void this.runScan();
       return;
     }
-    if (!scanArmed(store.get().state)) return;
-    e.preventDefault();
-    void this.runScan();
+    if (e.code === 'KeyM') {
+      if (
+        target &&
+        (target.tagName === 'SELECT' ||
+          target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('.glide-select__menu[data-state="open"]')) return;
+      if (store.get().demo) return; // demo mode always uses the mouse as fingertip
+      this.setMouse(!store.get().mouse);
+    }
   }
 }
 

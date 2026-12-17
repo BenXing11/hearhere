@@ -14,6 +14,8 @@
   color: var(--text);
   font-size: 15px;
   line-height: 1.45;
+  /* Long unbroken words or translations still break to fit the card. */
+  overflow-wrap: anywhere;
   pointer-events: none;
   box-shadow:
     inset 0 2px 1px -1px rgba(255, 255, 255, 0.07),
