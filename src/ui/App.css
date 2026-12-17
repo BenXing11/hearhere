@@ -35,7 +35,7 @@ body {
 }
 
 /* Frosted box behind the control panel. It covers only the panel (heading,
-   instruction, rows and scan/loader), never the Built by / lanyard strip. The
+   instruction, rows and scan/loader), never the Built for / lanyard strip. The
    backdrop blur softens the FaultyTerminal glyphs and its degauss bursts just
    inside the rectangle; the light dark tint keeps them a little dimmer. The
    veil stays below the shell and takes no pointer events, so every click still
@@ -402,14 +402,14 @@ body {
 }
 
 /* Hidden by default: the WebGL lanyard is mounted and ready, but nothing
-   paints or takes pointer events until the "Built by" button hands over and
+   paints or takes pointer events until the "Built for" button hands over and
    the lanyard drops in. Lanyard's own prop drives the drop; this attribute
    only gates visibility so the first frame the visitor sees is the fall. */
 .lanyard-slot:not([data-revealed]) .lanyard {
   visibility: hidden;
 }
 
-/* "Built by" button (SpecularButton): sits centred on the rope's anchor line
+/* "Built for" button (SpecularButton): sits centred on the rope's anchor line
    (72% of the lanyard canvas width, mirroring ANCHORS.right in Lanyard.tsx),
    right where the lanyard hangs. On click the wrapper fades/settles away
    while the lanyard waits out its delay. The wrapper also disables the

@@ -28,12 +28,12 @@ const LANYARD_MIN_CARD_H = 140;
 // rope drop from strapLength, so the card top stays on the same line and the
 // bottom edge rises by this much.
 const LANYARD_CARD_SHRINK = 6;
-// The "Built by" button greets the visitor in the lanyard's place. On click
+// The "Built for" button greets the visitor in the lanyard's place. On click
 // it fades away gently, and this long after the click (ms) the lanyard starts
 // its drop from above the page edge.
 const LANYARD_REVEAL_DELAY = 1500;
 
-/* The frosted box around the control panel (not the Built by / lanyard strip
+/* The frosted box around the control panel (not the Built for / lanyard strip
    above it). Measured from the real panel box and padded on every side; the
    horizontal pad stays under the page gutter so the box never reaches the
    camera frame. */
@@ -95,7 +95,7 @@ export function App() {
     };
   }, []);
 
-  /* Lanyard reveal: hidden by default behind the "Built by" button. A click
+  /* Lanyard reveal: hidden by default behind the "Built for" button. A click
      fades the button out and starts the reveal timer; when it fires the
      lanyard drops in from above the top edge. */
   const [builtByDismissed, setBuiltByDismissed] = useState(false);
@@ -235,7 +235,7 @@ export function App() {
             strapLength 0.4 leaves a stretch of rope visible above the clamp.
             The mono hackathon card is the front, and the portrait is the back;
             /lanyard-back-color.png stays available for a one-line swap.
-            Until "Built by" is clicked the lanyard is hidden and that button
+            Until "Built for" is clicked the lanyard is hidden and that button
             sits in its place. */}
         <div
           className="lanyard-slot"
@@ -264,7 +264,7 @@ export function App() {
                 speed={0.9}
                 onClick={dismissBuiltBy}
               >
-                Built by
+                Built for
               </SpecularButton>
             </div>
           )}
