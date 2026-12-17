@@ -11,17 +11,23 @@ import { controller } from './controller';
 import './App.css';
 
 /* Lanyard sizing. The badge keeps its ~190:237 portrait ratio (set in
-   Lanyard.tsx) and hangs in the strip above/right of the panel, its bottom
-   edge level with the bottom of the panel's heading line (DEMO / PROTOTYPE)
-   so it stops before the instruction text and controls. Height = the room
-   from the rope-drop line to the heading's bottom; the width follows the
-   card's aspect ratio. Passing the height as Lanyard's `size` (fraction of
-   the canvas height) makes the card render at exactly that many px. */
+   Lanyard.tsx) and hangs in the strip above/right of the panel, stopping a
+   few pixels above the bottom of the panel's heading line (DEMO / PROTOTYPE)
+   so it stays clear of the instruction text and controls. Height = the room
+   from the rope-drop line to the heading's bottom minus LANYARD_CARD_SHRINK;
+   the width follows the card's aspect ratio. Passing the height as Lanyard's
+   `size` (fraction of the canvas height) makes the card render at exactly
+   that many px, and leaves the rope length untouched because Lanyard derives
+   the drop from strapLength. */
 const LANYARD_STRAP_LENGTH = 0.4;
 // Mirrors Lanyard.tsx frameView: mix(0.12, 0.42, strapLength) * 0.5.
 const LANYARD_ROPE_DROP = (0.12 + 0.3 * LANYARD_STRAP_LENGTH) * 0.5;
 const LANYARD_MAX_CARD_H = 240;
 const LANYARD_MIN_CARD_H = 140;
+// Shrinks the badge a few px without touching the rope: Lanyard derives the
+// rope drop from strapLength, so the card top stays on the same line and the
+// bottom edge rises by this much.
+const LANYARD_CARD_SHRINK = 6;
 // The "Built by" button greets the visitor in the lanyard's place. On click
 // it fades away gently, and this long after the click (ms) the lanyard starts
 // its drop from above the page edge.
@@ -118,10 +124,11 @@ export function App() {
       if (!height) return;
       const restTop = slot.getBoundingClientRect().top + LANYARD_ROPE_DROP * height;
       const headingBottom = heading.getBoundingClientRect().bottom;
-      const cardH = Math.min(
-        LANYARD_MAX_CARD_H,
-        Math.max(LANYARD_MIN_CARD_H, headingBottom - restTop)
-      );
+      const cardH =
+        Math.min(
+          LANYARD_MAX_CARD_H,
+          Math.max(LANYARD_MIN_CARD_H, headingBottom - restTop)
+        ) - LANYARD_CARD_SHRINK;
       const next = Math.min(0.9, Math.max(0.15, cardH / height));
       setLanyardSize(prev => (Math.abs(prev - next) < 0.0005 ? prev : next));
     };
