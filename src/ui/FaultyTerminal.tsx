@@ -83,6 +83,9 @@ const MAX_CLICKS = 4;
 const CLICK_SECONDS: Record<string, number> = { glitch: 0.7, degauss: 1.6 };
 const GLYPHS: Record<string, number> = { blocks: 0, dots: 1, characters: 2 };
 const CLICKS: Record<string, number> = { none: 0, glitch: 1, degauss: 2 };
+/* Lower bound on the internal buffer scale. Kept low enough that maxPixels
+   still applies on 1440p/4K screens (0.5 ignored the budget above ~8M CSS px). */
+const MIN_BUFFER_RATIO = 0.25;
 
 const FONT = [
   ['.###.', '#..##', '#.#.#', '##..#', '.###.'],
@@ -830,7 +833,7 @@ export default function FaultyTerminal({
       view.height = Math.max(1, container.clientHeight);
       const desired = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
       const budget = Math.sqrt(s.maxPixels / Math.max(1, view.width * view.height));
-      view.ratio = Math.max(0.5, Math.min(desired, budget));
+      view.ratio = Math.max(MIN_BUFFER_RATIO, Math.min(desired, budget));
       view.columns = Math.min(1, view.width / view.height / 1.5);
       canvas.width = Math.max(1, Math.round(view.width * view.ratio));
       canvas.height = Math.max(1, Math.round(view.height * view.ratio));
