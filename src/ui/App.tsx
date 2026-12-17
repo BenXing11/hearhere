@@ -233,9 +233,10 @@ export function App() {
             size is solved in the effect above so the card hangs with its
             bottom level with the DEMO/PROTOTYPE heading at every width;
             strapLength 0.4 leaves a stretch of rope visible above the clamp.
-            The colour back is active, and /lanyard-back-mono.png sits ready
-            for a one-line swap. Until "Built by" is clicked the lanyard is
-            hidden and that button sits in its place. */}
+            The mono hackathon card is the front, and the portrait is the back;
+            /lanyard-back-color.png stays available for a one-line swap.
+            Until "Built by" is clicked the lanyard is hidden and that button
+            sits in its place. */}
         <div
           className="lanyard-slot"
           ref={slotRef}
@@ -268,8 +269,8 @@ export function App() {
             </div>
           )}
           <Lanyard
-            frontImage="/lanyard-front.png"
-            backImage="/lanyard-back-color.png"
+            frontImage="/lanyard-back-mono.png"
+            backImage="/lanyard-front.png"
             size={lanyardSize}
             anchor="right"
             strapLength={LANYARD_STRAP_LENGTH}
