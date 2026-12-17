@@ -248,6 +248,8 @@ export class Controller {
 
   private readonly pointingParams: PointingParams = {
     dwellMs: config.pointing.dwellMs,
+    glideDwellMs: config.pointing.glideDwellMs,
+    glideLeaveMs: config.pointing.glideLeaveMs,
     maxSpeedPxPerSec: config.pointing.maxSpeedPxPerSec,
     speedRefWidthPx: config.pointing.speedRefWidthPx,
     speedWindowMs: config.pointing.speedWindowMs,

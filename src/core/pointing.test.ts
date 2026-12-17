@@ -25,6 +25,8 @@ const DELTA = 3;
 
 const params: PointingParams = {
   dwellMs: 200,
+  glideDwellMs: 80,
+  glideLeaveMs: 400,
   maxSpeedPxPerSec: 150,
   speedRefWidthPx: 1280,
   speedWindowMs: 100,
@@ -311,5 +313,119 @@ describe('hold to define', () => {
     const seq = [...rest(0, 693), ...rest(726, 1500, 100)];
     const { defines } = run(seq, FRAME, createPointingState(), stillParams);
     expect(defines.map((d) => d.index)).toEqual([GAMMA, DELTA]);
+  });
+});
+
+describe('glide reading', () => {
+  const ALPHA = 0;
+  const BETA = 1;
+
+  /** Samples from t0, `steps + 1` samples 33 ms apart, moving by dx/dy each. */
+  function path(t0: number, steps: number, x0: number, y0: number, dx: number, dy = 0): FingertipSample[] {
+    const seq: FingertipSample[] = [];
+    for (let i = 0; i <= steps; i++) seq.push(sample(t0 + i * 33, x0 + i * dx, y0 + i * dy));
+    return seq;
+  }
+
+  /** Feed samples and record each frame's active word plus commit events. */
+  function trace(seq: FingertipSample[]) {
+    let state = createPointingState();
+    const frames: { t: number; active: number | null }[] = [];
+    const commits: { t: number; index: number }[] = [];
+    for (const s of seq) {
+      const out = advancePointing(state, s, words, FRAME, params);
+      state = out.state;
+      for (const ev of out.events) {
+        if (ev.type === 'commit') commits.push({ t: s.t, index: ev.index });
+      }
+      frames.push({ t: s.t, active: out.state.activeIndex });
+    }
+    return { state, frames, commits };
+  }
+
+  const acquisition = (
+    frames: { t: number; active: number | null }[],
+    index: number,
+    afterT: number,
+  ) => frames.find((f) => f.t > afterT && f.active === index);
+
+  it('commits the next word on the same line after glideDwellMs', () => {
+    // Rest on gamma (commit at t=198), then glide right at ~91 px/s toward delta.
+    const seq = [...path(0, 8, 30, 107, 0), ...path(297, 24, 33, 107, 3)];
+    const { frames, commits } = trace(seq);
+    const gamma = commits.find((c) => c.index === GAMMA);
+    const delta = commits.find((c) => c.index === DELTA);
+    expect(gamma).toBeTruthy();
+    expect(delta).toBeTruthy();
+    const acq = acquisition(frames, DELTA, gamma!.t);
+    expect(acq).toBeTruthy();
+    expect(delta!.t - acq!.t).toBeGreaterThanOrEqual(params.glideDwellMs);
+    expect(delta!.t - acq!.t).toBeLessThan(params.dwellMs);
+  });
+
+  it('glides in either direction (commit beta, then slide left to alpha)', () => {
+    // Line 1 sits at bottom 50: fingertip y=53 points just under its words.
+    const seq = [...path(0, 8, 100, 53, 0), ...path(297, 30, 97, 53, -3)];
+    const { frames, commits } = trace(seq);
+    const beta = commits.find((c) => c.index === BETA);
+    const alpha = commits.find((c) => c.index === ALPHA);
+    expect(beta).toBeTruthy();
+    expect(alpha).toBeTruthy();
+    const acq = acquisition(frames, ALPHA, beta!.t);
+    expect(alpha!.t - acq!.t).toBeGreaterThanOrEqual(params.glideDwellMs);
+    expect(alpha!.t - acq!.t).toBeLessThan(params.dwellMs);
+  });
+
+  it('requires the full dwell for a word on another line', () => {
+    // Rest on gamma, then drift down gently to epsilon on line 3.
+    const seq = [...path(0, 8, 30, 107, 0), ...path(297, 30, 30, 109, 0, 2)];
+    const { frames, commits } = trace(seq);
+    const gamma = commits.find((c) => c.index === GAMMA);
+    const eps = commits.find((c) => c.index === 4);
+    expect(gamma).toBeTruthy();
+    expect(eps).toBeTruthy();
+    const acq = acquisition(frames, 4, gamma!.t);
+    expect(eps!.t - acq!.t).toBeGreaterThanOrEqual(params.dwellMs);
+  });
+
+  it('disarms glide after a pause with no active word', () => {
+    // Commit beta, drift off its right side and wait, then return gently.
+    const seq = [
+      ...path(0, 8, 100, 53, 0),
+      ...path(297, 40, 103, 53, 3),
+      ...path(1650, 8, 220, 53, 0),
+      ...path(1914, 45, 217, 53, -3),
+    ];
+    const { frames, commits } = trace(seq);
+    const betaCommits = commits.filter((c) => c.index === BETA);
+    expect(betaCommits.length).toBe(2);
+    // The return starts after t=1914; beta is re-acquired once x is inside
+    // its span again, and must need the full dwell.
+    const acq = frames.find((f) => f.t > 1914 && f.active === BETA);
+    expect(acq).toBeTruthy();
+    expect(betaCommits[1]!.t - acq!.t).toBeGreaterThanOrEqual(params.dwellMs);
+  });
+
+  it('disarms glide after fast movement', () => {
+    // Commit gamma, then jump 70 px in one frame onto delta (fast sweep).
+    const seq = [...path(0, 8, 30, 107, 0), ...path(297, 25, 100, 107, 0)];
+    const { commits } = trace(seq);
+    const delta = commits.find((c) => c.index === DELTA);
+    expect(delta).toBeTruthy();
+    // Speed gate resets the dwell for a few samples; if glide were still
+    // armed the commit would land well under 200 ms after the jump.
+    expect(delta!.t - 297).toBeGreaterThanOrEqual(params.dwellMs);
+  });
+
+  it('disarms glide when the hand leaves', () => {
+    const seq: FingertipSample[] = [
+      ...path(0, 8, 30, 107, 0),
+      sample(297, 0, 0, false),
+      ...path(330, 10, 100, 107, 0),
+    ];
+    const { commits } = trace(seq);
+    const delta = commits.find((c) => c.index === DELTA);
+    expect(delta).toBeTruthy();
+    expect(delta!.t - 330).toBeGreaterThanOrEqual(params.dwellMs);
   });
 });

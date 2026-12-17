@@ -10,8 +10,13 @@ import type { FingertipSample, PointingFrame, WordRecord } from './types';
 
 /** Tunables supplied by the caller (config in main, literals in tests). */
 export interface PointingParams {
-  /** Dwell time to commit a word, ms. */
+  /** Dwell time to commit the first word, ms. */
   dwellMs: number;
+  /** Shorter dwell for the next words on the same line once a word has
+   *  been committed and the fingertip glides gently along that line, ms. */
+  glideDwellMs: number;
+  /** How long without an active word before the glide dwell disarms, ms. */
+  glideLeaveMs: number;
   /** Raw speed limit, px/s, defined at `speedRefWidthPx`. */
   maxSpeedPxPerSec: number;
   /** The frame width the speed limit is defined at. */
@@ -59,6 +64,10 @@ export interface PointingState {
   stillTrail: FingertipSample[];
   /** A definition has already been requested for this engagement. */
   defineFired: boolean;
+  /** Line text of the word that armed glide reading, or null when off. */
+  glideLine: string | null;
+  /** When the fingertip last had no active word while glide was armed. */
+  glideGapSince: number | null;
 }
 
 export interface PointingOutcome {
@@ -78,6 +87,8 @@ export function createPointingState(): PointingState {
     stillSince: null,
     stillTrail: [],
     defineFired: false,
+    glideLine: null,
+    glideGapSince: null,
   };
 }
 
@@ -95,10 +106,12 @@ export function medianWordHeight(words: WordRecord[]): number {
  * tolerance and a maximum distance, with hysteresis against flicker.
  * Dwell: at low speed it commits; it resets when the target word changes
  * or the finger moves fast. A spoken word is not repeated until the
- * fingertip has left it. After a commit, staying still (judged by the
- * spread of the samples since the dwell began) asks for a definition,
- * once per engagement. Hand loss clears everything but never cancels
- * speech — that decision belongs to the caller.
+ * fingertip has left it. After a commit, gently moving to another word on
+ * the same line uses the shorter glide dwell; fast movement, a different
+ * line or a long gap without any word disarms it. After a commit, staying
+ * still (judged by the spread of the samples since the dwell began) asks
+ * for a definition, once per engagement. Hand loss clears everything but
+ * never cancels speech — that decision belongs to the caller.
  */
 export function advancePointing(
   prev: PointingState,
@@ -126,6 +139,8 @@ export function advancePointing(
       stillSince: null,
       stillTrail: [],
       defineFired: false,
+      glideLine: null,
+      glideGapSince: null,
     };
     return {
       state: cleared,
@@ -164,10 +179,34 @@ export function advancePointing(
     prev.displayY === null ? sample.y : prev.displayY + (sample.y - prev.displayY) * a;
 
   const activeIndex = selectWordIndex(words, sample.x, sample.y, medH, params, prev.activeIndex);
+  const activeWord = activeIndex === null ? null : words[activeIndex];
 
   // Leaving the committed word re-arms it for a future re-commit.
   let committedIndex = prev.committedIndex;
   if (committedIndex !== null && activeIndex !== committedIndex) committedIndex = null;
+
+  // Glide reading: once a word has been committed, gently moving to other
+  // words on the same line commits sooner. Fast movement, a word on another
+  // line, or too long without any word disarms it.
+  let glideLine = prev.glideLine;
+  let glideGapSince = prev.glideGapSince;
+  if (glideLine !== null) {
+    if (speed > maxSpeed) {
+      glideLine = null;
+      glideGapSince = null;
+    } else if (activeWord === null) {
+      if (glideGapSince === null) glideGapSince = sample.t;
+      else if (sample.t - glideGapSince > params.glideLeaveMs) {
+        glideLine = null;
+        glideGapSince = null;
+      }
+    } else if (activeWord.lineText !== glideLine) {
+      glideLine = null;
+      glideGapSince = null;
+    } else {
+      glideGapSince = null;
+    }
+  }
 
   // New target (or none): the dwell resets.
   let dwellStart = prev.dwellStart;
@@ -205,11 +244,17 @@ export function advancePointing(
     stillSince = sample.t;
     stillTrail = [sample];
   } else if (dwellStart !== null) {
-    dwellProgress = Math.min(1, (sample.t - dwellStart) / params.dwellMs);
+    const glideOn =
+      glideLine !== null && activeWord !== null && activeWord.lineText === glideLine;
+    const neededDwell = glideOn ? params.glideDwellMs : params.dwellMs;
+    dwellProgress = Math.min(1, (sample.t - dwellStart) / neededDwell);
     if (dwellProgress >= 1) {
       events.push({ type: 'commit', index: activeIndex });
       committedIndex = activeIndex;
       dwellStart = null;
+      // This word now anchors glide reading for the rest of its line.
+      glideLine = activeWord?.lineText ?? null;
+      glideGapSince = null;
     }
   }
 
@@ -246,7 +291,19 @@ export function advancePointing(
   }
 
   return {
-    state: { activeIndex, committedIndex, dwellStart, samples, displayX, displayY, stillSince, stillTrail, defineFired },
+    state: {
+      activeIndex,
+      committedIndex,
+      dwellStart,
+      samples,
+      displayX,
+      displayY,
+      stillSince,
+      stillTrail,
+      defineFired,
+      glideLine,
+      glideGapSince,
+    },
     frame: {
       displayX,
       displayY,

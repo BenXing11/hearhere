@@ -70,7 +70,10 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   edge is nearest above the fingertip, within a small tolerance and a maximum
   distance.
 - Hover: outline only. Commit: 500 ms dwell (configurable 400-900) at low
-  speed, then fill and speak.
+  speed, then fill and speak. Once a word is committed, gently gliding to
+  another word on the same line commits at about 200 ms (configurable); fast
+  movement, a different line, about 0.6 s with no word, hand loss or a new
+  scan restores the full dwell.
 - No commit while the raw fingertip speed is above about 150 px/s (configurable).
 - Smooth the displayed fingertip; measure speed on the raw signal.
 - After the word is spoken, keep the finger still ~1.5-2 s (from the start of

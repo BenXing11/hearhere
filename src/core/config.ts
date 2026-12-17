@@ -55,8 +55,13 @@ export const config = {
   },
 
   pointing: {
-    /** Dwell time to commit a word, ms (tunable range 400-900). */
+    /** Dwell time to commit the first word, ms (tunable range 400-900). */
     dwellMs: 500,
+    /** Shorter dwell for the next words on the same line once a word has
+     *  been committed and the fingertip glides gently along that line, ms. */
+    glideDwellMs: 200,
+    /** How long without an active word before glide reading disarms, ms. */
+    glideLeaveMs: 600,
     /** No commit while raw fingertip speed is above this, px/s. */
     maxSpeedPxPerSec: 150,
     /** Speed limits are defined at this frame width and scaled to the
