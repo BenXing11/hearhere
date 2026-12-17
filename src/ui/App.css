@@ -185,10 +185,10 @@ body {
    also keeps the background grid out.
 
    It appears gently: the image mounts fully transparent (opacity 0) and
-   fades in over 220ms once it has loaded - both when the frame's Demo pill
-   switches the page on and when the language picker swaps it. An animation
-   rather than a transition, so a cached image that loads before the first
-   paint still fades. The image element itself stays mounted for the
+   fades in over 220ms once it has loaded when the frame's Demo pill
+   switches the page on. An animation rather than a transition, so a cached
+   image that loads before the first paint still fades. The language picker
+   never swaps the page. The image element itself stays mounted for the
    controller; only its display toggles with demo mode. */
 .camera-frame .camera-demo {
   position: absolute;

@@ -128,9 +128,10 @@ function SwitchRow({
 /* The scan loader is the real one now: Scan calls controller.scan() and the
    LatticeLoader's status follows the store's scan outcome. Every click bumps
    scanRun so the loader remounts and its timer restarts at zero without
-   replaying the wrapper's one-time entrance animation. Switching the input or
-   language parks it back at idle - and idle always shows the frozen
-   "No Scan yet" placeholder, so the box is never empty. */
+   replaying the wrapper's one-time entrance animation. Switching the input
+   parks it back at idle - a language switch keeps the same page and scan, so
+   the loader stays put - and idle always shows the frozen "No Scan yet"
+   placeholder, so the box is never empty. */
 type ScanView = LatticeStatus;
 
 export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) {
@@ -144,11 +145,12 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
   const [scanRun, setScanRun] = useState(0);
   const runRef = useRef(0);
 
-  // A new source or language means the last scan no longer describes it.
+  // A new source means the last scan no longer describes it; a language
+  // switch keeps the same page and scan, changing only the explanation.
   useEffect(() => {
     runRef.current += 1;
     setScan('idle');
-  }, [snap.mode, snap.language]);
+  }, [snap.mode]);
 
   const startScan = () => {
     if (!scanArmed(store.get().state)) return;
@@ -385,10 +387,10 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
         {/* The loader box is always laid out - the same button skin as the
             three rows above, its right edge flush with theirs - and its
             content never disappears: every idle reset (first load, Demo off,
-            camera switch, language change) shows the static "No Scan yet"
-            placeholder. Its squares use the same colour and idle opacity as
-            the non-green cells of the Done mark, so the frozen state reads
-            as the dim half of the same lattice. After a Scan click the live
+            camera switch) shows the static "No Scan yet" placeholder. Its
+            squares use the same colour and idle opacity as the non-green
+            cells of the Done mark, so the frozen state reads as the dim half
+            of the same lattice. After a Scan click the live
             loader takes over, centred, re-keyed per run so its timer
             restarts at zero without replaying the entrance. */}
         <div className="panel-loader">

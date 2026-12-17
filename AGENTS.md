@@ -43,10 +43,12 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 - shared/languages.mjs is the one source for the explain languages
   (Simple English, Tamil, Hindi, Spanish): the client picker and the server
   validator both import it, so they cannot drift.
-- Demo mode: a bundled sample page image (public/demo) goes through the
-  same OCR and pointing, with the mouse as the fingertip; no camera
-  permission is requested. It is the default; the mode choice and language
-  persist in localStorage. In dev, /api proxies to localhost:3000.
+- Demo mode: one bundled English sample page image (public/demo/english.png)
+  goes through the same OCR and pointing, with the mouse as the fingertip; no
+  camera permission is requested. It is the default; the mode choice and
+  language persist in localStorage. Switching language changes only the
+  explanation (card + speech when a voice exists), never the page or which
+  words can be pointed at. In dev, /api proxies to localhost:3000.
 
 ## Real-time rules (React)
 - Per-frame work must NOT go through React state: fingertip position,

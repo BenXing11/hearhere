@@ -19,7 +19,6 @@ import {
 } from '../core/tracking';
 import { languages } from '../../shared/languages.mjs';
 import type { CardModel, CardPlace } from './cardPlace';
-import { demoPageImage } from './demoPages';
 import { scanArmed } from './status';
 import { VideoOverlay } from './overlay';
 
@@ -58,6 +57,9 @@ const storedLanguage = (): string => {
   const value = localStorage.getItem('hearhere.lang');
   return languages.some((l) => l.id === value) ? (value as string) : languages[0].id;
 };
+
+/** The demo's single English sample page; the picker changes only the explanation. */
+const DEMO_PAGE_SRC = '/demo/english.png';
 
 export class Controller {
   private hosts: ControllerHosts | null = null;
@@ -211,11 +213,9 @@ export class Controller {
     this.language = id;
     localStorage.setItem('hearhere.lang', id);
     store.set({ language: id });
-    if (this.mode === 'demo') {
-      // A different page: fresh pointing and a fresh scan needed.
-      this.loadDemoPage();
-    } else if (this.lastFrame && this.lastFrame.activeIndex !== null) {
-      // Resting on a word? Look it up again in the new language right away.
+    // Resting on a word? Look it up again in the new language right away.
+    // The demo page and its scanned words stay exactly as they are.
+    if (this.lastFrame && this.lastFrame.activeIndex !== null) {
       void this.onDefine(this.lastFrame.activeIndex);
     }
   }
@@ -516,7 +516,7 @@ export class Controller {
     }
   }
 
-  /** Demo mode: the bundled sample page for the language, mouse as fingertip. */
+  /** Demo mode: the bundled English sample page, mouse as fingertip. */
   private startDemo(): void {
     this.cameraToken += 1;
     this.scanToken += 1;
@@ -528,7 +528,7 @@ export class Controller {
     this.cancelDefine();
     this.stopTrackingLoop();
     this.stopStream();
-    if (this.hosts) this.hosts.demoPage.src = demoPageImage(this.language);
+    if (this.hosts) this.hosts.demoPage.src = DEMO_PAGE_SRC;
     this.fitDemoImage();
     store.set({
       mode: 'demo',
@@ -540,18 +540,6 @@ export class Controller {
       words: [],
       scan: null,
     });
-  }
-
-  /** Swap the demo page for the current language: fresh scan needed. */
-  private loadDemoPage(): void {
-    this.scanToken += 1;
-    this.pointing = createPointingState();
-    this.overlay?.clearPointing();
-    this.lastFrame = null;
-    this.cancelDefine();
-    if (this.hosts) this.hosts.demoPage.src = demoPageImage(this.language);
-    this.fitDemoImage();
-    store.set({ state: 'live', words: [], scan: null, error: null });
   }
 
   /** Fit the overlay canvas to the demo image once it has real dimensions. */

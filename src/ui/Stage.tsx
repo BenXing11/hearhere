@@ -31,10 +31,10 @@ export const Stage = memo(function Stage({
   const camError = snap.mode === 'camera' && snap.state === 'error';
   const [ready, setReady] = useState(false);
 
-  /* The demo page fades in over the frame's black interior once loaded —
-     on first show and again whenever the language swaps the page. Resetting
-     data-ready and re-adding it on the next frame replays the CSS animation
-     even for a cached image. */
+  /* The demo page fades in over the frame's black interior once loaded.
+     Resetting data-ready and re-adding it on the next frame replays the CSS
+     animation even for a cached image. The language picker never swaps the
+     page, so this only tracks whether demo mode is showing. */
   useEffect(() => {
     if (!demo) {
       setReady(false);
@@ -48,7 +48,7 @@ export const Stage = memo(function Stage({
       raf = requestAnimationFrame(() => setReady(true));
     }
     return () => cancelAnimationFrame(raf);
-  }, [demo, snap.language, demoRef]);
+  }, [demo, demoRef]);
 
   const className = `camera-frame${live ? ' camera-frame--live' : ''}${
     demo ? ' camera-frame--demo' : ''
