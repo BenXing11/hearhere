@@ -96,6 +96,9 @@ export class Controller {
   private cameraToken = 0;
   /** Bumped by mode/language switches so late scans cannot land on a new source. */
   private scanToken = 0;
+  /** Prototype mode briefly shows every scanned word box after a Scan. */
+  private scanFlash = false;
+  private scanFlashTimer: number | null = null;
 
   private pointing: PointingState = createPointingState();
   private lastFrame: PointingFrame | null = null;
@@ -131,10 +134,9 @@ export class Controller {
     this.overlay = new VideoOverlay(hosts.frame, hosts.video, hosts.overlayCanvas);
 
     // Word boxes redraw from the store — React is not involved. Demo mode
-    // shows every box; prototype/camera mode only draws the active word.
-    this.unsubscribeStore = store.subscribe((snap) => {
-      this.overlay?.render(snap.words, snap.mode !== 'camera');
-    });
+    // shows every box; prototype/camera mode shows them all briefly after a
+    // scan, then only the active word.
+    this.unsubscribeStore = store.subscribe(() => this.renderBoxes());
 
     const onMouseMove = (e: MouseEvent): void => this.handleFrameMouse(e.clientX, e.clientY);
     const onMouseLeave = (): void => this.handleFrameLeave();
@@ -171,6 +173,7 @@ export class Controller {
   detach(): void {
     this.cameraToken += 1;
     this.scanToken += 1;
+    this.clearScanFlash();
     this.cancelDefine();
     this.stopTrackingLoop();
     disposeFingerTracking();
@@ -184,6 +187,33 @@ export class Controller {
     this.overlay?.dispose();
     this.overlay = null;
     this.hosts = null;
+  }
+
+  /** Draw the current word boxes with the active mode/flash rules. */
+  private renderBoxes(): void {
+    const snap = store.get();
+    this.overlay?.render(snap.words, snap.mode !== 'camera' || this.scanFlash);
+  }
+
+  /** Cancel the post-scan prototype box flash (mode changes, new scan, teardown). */
+  private clearScanFlash(): void {
+    if (this.scanFlashTimer !== null) {
+      window.clearTimeout(this.scanFlashTimer);
+      this.scanFlashTimer = null;
+    }
+    this.scanFlash = false;
+  }
+
+  /** Prototype mode only: show every scanned box for a few seconds, then drop
+   *  back to the fingertip-only rule. Demo mode always keeps all boxes. */
+  private startScanFlash(): void {
+    this.clearScanFlash();
+    this.scanFlash = true;
+    this.scanFlashTimer = window.setTimeout(() => {
+      this.scanFlashTimer = null;
+      this.scanFlash = false;
+      this.renderBoxes();
+    }, config.overlay.scanFlashMs);
   }
 
   private boot(): void {
@@ -484,6 +514,7 @@ export class Controller {
   private showOff(): void {
     this.cameraToken += 1;
     this.scanToken += 1;
+    this.clearScanFlash();
     this.mode = 'off';
     localStorage.setItem('hearhere.mode', 'off');
     this.pointing = createPointingState();
@@ -510,6 +541,7 @@ export class Controller {
   private async startCamera(deviceId?: string): Promise<void> {
     const token = ++this.cameraToken;
     this.scanToken += 1;
+    this.clearScanFlash();
     this.requestedDeviceId = deviceId;
     this.mode = 'camera';
     localStorage.setItem('hearhere.mode', 'camera');
@@ -576,6 +608,7 @@ export class Controller {
   private startDemo(): void {
     this.cameraToken += 1;
     this.scanToken += 1;
+    this.clearScanFlash();
     this.mode = 'demo';
     localStorage.setItem('hearhere.mode', 'demo');
     this.pointing = createPointingState();
@@ -652,6 +685,7 @@ export class Controller {
       }
 
       const token = ++this.scanToken;
+      this.clearScanFlash();
       store.set({ state: 'scanning', error: null });
       this.publishScan('start');
       resetFingerReference();
@@ -690,6 +724,8 @@ export class Controller {
         this.overlay?.clearPointing(); // fresh words, fresh pointing
         this.cancelDefine();
         this.resetFingerInput();
+        if (sourceMode === 'camera') this.startScanFlash();
+        else this.clearScanFlash();
         store.set({ state: 'ready', words: outcome.words, scan: outcome.stats });
         if (reference) {
           setFingerReference(reference);

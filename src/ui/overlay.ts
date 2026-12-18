@@ -167,7 +167,9 @@ export class VideoOverlay {
     const p = this.pointing;
 
     // Word boxes: thin outline, thicker on hover, filled once committed.
-    // Prototype/camera mode draws only the word the fingertip is on.
+    // Demo mode always draws every box. Prototype/camera mode draws all of
+    // them briefly after a scan if allBoxes is set, then only the word the
+    // fingertip is on.
     for (let i = 0; i < this.words.length; i++) {
       if (
         !this.allBoxes &&

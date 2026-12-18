@@ -26,7 +26,7 @@ Turn the **Camera** row on. HearHere asks for the highest-resolution stream the 
 
 1. Hold the printed page inside the frame and keep your hand out of view.
 2. Click **Scan** (or press <kbd>Space</kbd>) and keep the camera and page still until the scan finishes. A scan takes a single full-resolution frame; HearHere never runs continuous OCR.
-3. Point with your index fingertip. Move slowly, then hold on the word you want. In prototype (camera) mode only the word under your fingertip gets a box; the rest of the page stays clean. Demo mode still outlines every recognised word after Scan.
+3. Point with your index fingertip. Move slowly, then hold on the word you want. In prototype (camera) mode right after Scan every recognised word is boxed for three seconds; then the boxes fade away and only the word under your fingertip gets a box, leaving the rest of the page clean. Demo mode still keeps every recognised word outlined after Scan.
 4. For the explanation, rest the fingertip on the word without moving it.
 
 Handy toggles:
@@ -42,7 +42,7 @@ The input mode (demo, camera or off), language and mouse-as-fingertip choice are
 
 | Step | What HearHere does |
 | --- | --- |
-| Hover | Outlines the word and draws a dwell ring at the fingertip. In prototype (camera) mode only the hovered word is boxed; demo mode keeps every scanned word outlined. |
+| Hover | Outlines the word and draws a dwell ring at the fingertip. In prototype (camera) mode every scanned word is boxed for three seconds after Scan, then only the hovered word is boxed; demo mode keeps every scanned word outlined. |
 | Commit | After **500 ms** of low-speed dwell, fills the word and speaks it. A committed word is not repeated until the fingertip leaves it and returns. |
 | Glide | Once a word is committed, gently sliding to another word on the same line commits in **200 ms**. Fast movement, a different line, about 0.6 s without any word, hand loss or a new scan restores the full dwell. |
 | Speed gate | No commit while the raw fingertip speed is above about **150 px/s** (defined at a 1280-px frame width and scaled to the actual resolution). The displayed fingertip is smoothed; speed is always measured on the raw signal. |

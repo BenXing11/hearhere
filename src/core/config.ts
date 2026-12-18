@@ -129,5 +129,7 @@ export const config = {
     strokeWidthPx: 2,
     /** Dwell-progress ring radius in median word heights. */
     dwellRingHeights: 1.2,
+    /** Prototype mode shows every scanned word box this long after a scan. */
+    scanFlashMs: 3000,
   },
 } as const;
