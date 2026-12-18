@@ -28,7 +28,7 @@ import './ControlPanel.css';
    with one camera the Camera row is a switch button, and with several it
    becomes a GlideSelect that also picks the device; the Mouse row is a switch
    button (locked on for the demo page, where the mouse is always the
-   fingertip) for mouse-as-fingertip in camera mode.
+   fingertip) for the mouse fallback in camera mode when no finger is seen.
 
    Nothing stops pointerdown here on purpose: the FaultyTerminal background
    listens on window, so every press - rows, dropdown options, scan, the
@@ -361,7 +361,7 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
           hint={
             demo
               ? 'The mouse is always the fingertip on the demo page'
-              : 'Let the mouse act as the fingertip instead of a hand (M)'
+              : 'Let the mouse act as the fingertip when no finger is detected (M)'
           }
           shortcut="M"
           onToggle={() => controller.setMouse(!snap.mouse)}

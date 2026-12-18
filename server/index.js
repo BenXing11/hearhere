@@ -30,10 +30,10 @@ const limiter = createRateLimiter({ windowMs: RATE_WINDOW_MS, max: RATE_MAX });
 const INSTRUCTIONS = {
   simple:
     'Explain the word for a young reader in simple English: a short definition of one or two sentences, at most 25 words, using easy words.',
-  tamil:
-    'Explain the word in Tamil for a young reader: a short Tamil explanation or translation of one or two sentences. Write it in the Tamil script.',
-  hindi:
-    'Explain the word in Hindi for a young reader: a short Hindi explanation or translation of one or two sentences. Write it in the Devanagari script.',
+  german:
+    'Explain the word in German for a young reader: a short German explanation or translation of one or two sentences.',
+  japanese:
+    'Explain the word in Japanese for a young reader: a short Japanese explanation or translation of one or two sentences. Write it in the Japanese script.',
   spanish:
     'Explain the word in Spanish for a young reader: a short Spanish explanation or translation of one or two sentences.',
 };

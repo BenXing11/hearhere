@@ -31,7 +31,7 @@ Turn the **Camera** row on. HearHere asks for the highest-resolution stream the 
 
 Handy toggles:
 
-- **Mouse** (or <kbd>M</kbd>) uses the mouse as the fingertip in camera mode. It is a no-op in demo mode and off by default.
+- **Mouse** (or <kbd>M</kbd>) turns on the mouse fallback in camera mode: the cursor acts as the fingertip only when no finger is detected. Your finger is always tracked regardless of this toggle. It is a no-op in demo mode and off by default.
 - **Demo** keeps the camera off and shows the sample page.
 - **Camera** turns the webcam on; switching it off stops the stream and shows the camera-off placeholder instead.
 - <kbd>Space</kbd> triggers Scan unless a button, select, input or other control has focus. Both shortcuts are ignored while typing or while a language/camera menu is open.
@@ -62,8 +62,8 @@ Supported explanation languages:
 | Language | `id` | Speech |
 | --- | --- | --- |
 | Simple English | `simple` | `en` voice |
-| Tamil | `tamil` | `ta` voice |
-| Hindi | `hindi` | `hi` voice |
+| German | `german` | `de` voice |
+| Japanese | `japanese` | `ja` voice |
 | Spanish | `spanish` | `es` voice |
 
 The language list lives in [`shared/languages.mjs`](shared/languages.mjs), imported by both the picker and the server validator so they cannot drift apart. If the browser has no voice for a language, the explanation is still shown as text, just not spoken.

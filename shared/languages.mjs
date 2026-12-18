@@ -5,8 +5,8 @@
  */
 export const languages = [
   { id: 'simple', label: 'Simple English', speechLang: 'en' },
-  { id: 'tamil', label: 'Tamil', speechLang: 'ta' },
-  { id: 'hindi', label: 'Hindi', speechLang: 'hi' },
+  { id: 'german', label: 'German', speechLang: 'de' },
+  { id: 'japanese', label: 'Japanese', speechLang: 'ja' },
   { id: 'spanish', label: 'Spanish', speechLang: 'es' },
 ];
 

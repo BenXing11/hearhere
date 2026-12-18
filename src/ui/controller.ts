@@ -100,8 +100,12 @@ export class Controller {
   private pointing: PointingState = createPointingState();
   private lastFrame: PointingFrame | null = null;
   private speechActive = false;
-  /** Mouse as fingertip in camera mode (always on in demo mode). */
+  /** Mouse fallback in camera mode (always on in demo mode). */
   private mouseMode = localStorage.getItem('hearhere.mouse') === 'on';
+  /** True while the finger tracker currently sees a fingertip in camera mode. */
+  private fingerPresent = false;
+  /** True while finger samples are the input driving pointing. */
+  private fingerDriving = false;
 
   /** The current definition request; anything else makes it stale. */
   private defineToken = 0;
@@ -169,6 +173,7 @@ export class Controller {
     this.cancelDefine();
     this.stopTrackingLoop();
     disposeFingerTracking();
+    this.resetFingerInput();
     this.currentStream?.getTracks().forEach((t) => t.stop());
     this.currentStream = null;
     if (this.hosts) this.hosts.video.srcObject = null;
@@ -241,14 +246,23 @@ export class Controller {
     }
   }
 
-  /** Panel's Mouse row: mouse as fingertip in camera mode. */
+  /** Panel's Mouse row: mouse as fingertip fallback in camera mode. */
   setMouse(on: boolean): void {
+    const wasOn = this.mouseMode;
     this.mouseMode = on;
     localStorage.setItem('hearhere.mouse', on ? 'on' : 'off');
     store.set({ mouse: on });
-    if (!on && this.mode === 'camera') {
+    // Turning the fallback off clears a word the cursor was holding, but must
+    // not interrupt a finger that is driving pointing.
+    if (!on && wasOn && this.mode === 'camera' && !this.fingerPresent) {
       this.feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
     }
+  }
+
+  /** Drop the finger/mouse input-ownership flags. */
+  private resetFingerInput(): void {
+    this.fingerPresent = false;
+    this.fingerDriving = false;
   }
 
   /* Card store ---------------------------------------------------------------- */
@@ -293,7 +307,8 @@ export class Controller {
     stillRadiusHeights: config.pointing.stillRadiusHeights,
   };
 
-  /** The mouse drives pointing on the demo page and when enabled on camera. */
+  /** The mouse may act as the fingertip in demo mode, or in camera mode only
+   *  when the Mouse toggle is on and the finger is not currently visible. */
   private mouseActive(): boolean {
     return this.mode === 'demo' || (this.mode === 'camera' && this.mouseMode);
   }
@@ -476,6 +491,7 @@ export class Controller {
     this.cancelDefine();
     this.stopTrackingLoop();
     resetFingerReference();
+    this.resetFingerInput();
     this.fingerUnstable = false;
     this.stopStream();
     store.set({
@@ -501,6 +517,7 @@ export class Controller {
     this.lastFrame = null;
     this.cancelDefine();
     resetFingerReference();
+    this.resetFingerInput();
     this.fingerUnstable = false;
     store.set({
       mode: 'camera',
@@ -566,6 +583,7 @@ export class Controller {
     this.cancelDefine();
     this.stopTrackingLoop();
     resetFingerReference();
+    this.resetFingerInput();
     this.fingerUnstable = false;
     this.stopStream();
     if (this.hosts) this.hosts.demoPage.src = DEMO_PAGE_SRC;
@@ -611,7 +629,9 @@ export class Controller {
       unlockSpeech(); // the first Scan gesture also unlocks speechSynthesis
 
       const sourceMode = this.mode;
-      const cameraInput = sourceMode === 'camera' && !this.mouseMode;
+      // Always true for camera scans, even with the Mouse fallback on: the
+      // scanned frame is the finger tracker's reference either way.
+      const cameraInput = sourceMode === 'camera';
       const video = this.hosts?.video;
 
       // The scanned frame becomes the tracker's background. A hand or a
@@ -634,6 +654,7 @@ export class Controller {
       store.set({ state: 'scanning', error: null });
       this.publishScan('start');
       resetFingerReference();
+      this.resetFingerInput();
       this.fingerUnstable = false;
 
       let reference: ImageBitmap | null = null;
@@ -667,6 +688,7 @@ export class Controller {
         this.pointing = createPointingState();
         this.overlay?.clearPointing(); // fresh words, fresh pointing
         this.cancelDefine();
+        this.resetFingerInput();
         store.set({ state: 'ready', words: outcome.words, scan: outcome.stats });
         if (reference) {
           setFingerReference(reference);
@@ -720,8 +742,14 @@ export class Controller {
   }
 
   private onHandSample(sample: FingertipSample): void {
-    if (this.mode !== 'camera' || this.mouseMode) return; // the mouse drives pointing instead
+    if (this.mode !== 'camera') return;
     if (sample.unstable) {
+      // Unreliable frame: release the finger so the Mouse fallback can work.
+      this.fingerPresent = false;
+      if (this.fingerDriving) {
+        this.fingerDriving = false;
+        this.feedPointing({ t: sample.t, present: false, x: 0, y: 0 });
+      }
       if (!this.fingerUnstable) {
         this.fingerUnstable = true;
         store.set({ error: PAGE_MOVED_ERROR });
@@ -732,22 +760,37 @@ export class Controller {
       this.fingerUnstable = false;
       if (store.get().error === PAGE_MOVED_ERROR) store.set({ error: null });
     }
-    this.feedPointing(sample);
+    if (sample.present) {
+      // The finger always wins in camera mode, whatever the Mouse toggle says.
+      this.fingerPresent = true;
+      this.fingerDriving = true;
+      this.feedPointing(sample);
+      return;
+    }
+    this.fingerPresent = false;
+    if (this.fingerDriving) {
+      // Clear the hover the finger was holding, once. Later absent samples
+      // are ignored so they cannot wipe out a word the fallback mouse holds.
+      this.fingerDriving = false;
+      this.feedPointing(sample);
+    }
   }
 
   /* Input (native listeners, never React events) ------------------------------ */
 
   private handleFrameMouse(clientX: number, clientY: number): void {
     if (!this.mouseActive()) return;
+    if (this.mode === 'camera' && this.fingerPresent) return; // finger wins
+    this.fingerDriving = false;
     const p = this.overlay?.mapClientToCamera(clientX, clientY);
     if (p) this.feedPointing({ t: performance.now(), present: true, x: p.x, y: p.y });
     else this.feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
   }
 
   private handleFrameLeave(): void {
-    if (this.mouseActive()) {
-      this.feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
-    }
+    if (!this.mouseActive()) return;
+    if (this.mode === 'camera' && this.fingerPresent) return; // finger wins
+    this.feedPointing({ t: performance.now(), present: false, x: 0, y: 0 });
   }
 
   /**

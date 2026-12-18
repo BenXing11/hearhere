@@ -52,7 +52,7 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   whose mean word confidence passes wins; the winner is remembered for the
   session. Boxes map back to camera pixels.
 - shared/languages.mjs is the one source for the explain languages
-  (Simple English, Tamil, Hindi, Spanish): the client picker and the server
+  (Simple English, German, Japanese, Spanish): the client picker and the server
   validator both import it, so they cannot drift.
 - Demo mode: one bundled English sample page image (public/demo/english.png)
   goes through the same OCR and pointing, with the mouse as the fingertip; no
@@ -96,11 +96,16 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   only. The request cancels when the hand leaves or the word changes;
   results are cached per language and word.
 - Hand leaves: clear highlight, let the current word finish, cancel pending requests.
+- In camera mode the fingertip always drives pointing, whatever the Mouse
+  toggle says. With Mouse on, the mouse is a fallback fingertip only while no
+  finger is present; mouse movement is ignored while a fingertip is visible.
+- Every camera Scan runs the pre-scan stillness check, Mouse toggle or not,
+  because the scanned frame is the finger tracker's reference.
 - Any word in any order. No reading cursor.
 - Reading words aloud must keep working with no server and no connection.
-- Keyboard: Space triggers Scan unless a control has focus; M toggles
-  mouse-as-fingertip in camera mode (no-op in demo mode), and both are ignored
-  while typing or while a language/camera picker menu is open.
+- Keyboard: Space triggers Scan unless a control has focus; M toggles the
+  mouse-as-fingertip fallback in camera mode (no-op in demo mode), and both
+  are ignored while typing or while a language/camera picker menu is open.
 
 ## Deploy
 - render.yaml: Node web service, `npm ci && npm run build`, `npm start`.

@@ -11,7 +11,7 @@ import { config } from './config';
 
 /** The subset of a voice that selection depends on. */
 export interface VoiceLike {
-  /** BCP-47 tag, e.g. 'ta-IN'. */
+  /** BCP-47 tag, e.g. 'de-DE'. */
   lang: string;
   /** True when the voice runs on-device. */
   localService: boolean;

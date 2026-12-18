@@ -46,15 +46,15 @@ describe('requestExplain', () => {
   it('requests again for a different word or language', async () => {
     const transport = fakeFetch(() => json(200, { text: 'answer' }));
     await requestExplain('bird', 'line', 'simple', { fetchFn: transport.fn });
-    await requestExplain('bird', 'line', 'tamil', { fetchFn: transport.fn });
+    await requestExplain('bird', 'line', 'german', { fetchFn: transport.fn });
     await requestExplain('tree', 'line', 'simple', { fetchFn: transport.fn });
     expect(transport.calls.length).toBe(3);
   });
 
   it('sends only word, line and language', async () => {
     const transport = fakeFetch(() => json(200, { text: 'answer' }));
-    await requestExplain('bird', 'The small bird sat.', 'tamil', { fetchFn: transport.fn });
-    expect(transport.calls[0]).toEqual({ word: 'bird', line: 'The small bird sat.', language: 'tamil' });
+    await requestExplain('bird', 'The small bird sat.', 'german', { fetchFn: transport.fn });
+    expect(transport.calls[0]).toEqual({ word: 'bird', line: 'The small bird sat.', language: 'german' });
   });
 
   it('maps upstream errors to status server with their code', async () => {
@@ -97,6 +97,6 @@ describe('requestExplain', () => {
 describe('explainCacheKey', () => {
   it('folds case and whitespace so repeats hit the cache', () => {
     expect(explainCacheKey('  Bird ', 'simple')).toBe('simple:bird');
-    expect(explainCacheKey('bird', 'tamil')).toBe('tamil:bird');
+    expect(explainCacheKey('bird', 'german')).toBe('german:bird');
   });
 });

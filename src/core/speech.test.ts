@@ -22,22 +22,22 @@ describe('speakableText', () => {
 describe('selectVoice', () => {
   const voices = [
     { lang: 'en-US', localService: true },
-    { lang: 'ta-IN', localService: false },
-    { lang: 'ta-IN-Local', localService: true },
-    { lang: 'hi-IN', localService: true },
+    { lang: 'de-DE', localService: false },
+    { lang: 'de-DE-Local', localService: true },
+    { lang: 'ja-JP', localService: true },
     { lang: 'es-ES', localService: false },
   ];
 
   it('matches a BCP-47 prefix, case-insensitively', () => {
-    expect(selectVoice(voices, 'ta')?.lang).toBe('ta-IN-Local');
+    expect(selectVoice(voices, 'de')?.lang).toBe('de-DE-Local');
     expect(selectVoice(voices, 'ES')?.lang).toBe('es-ES');
   });
 
   it('prefers an on-device voice when one matches', () => {
     // Only the non-local es-ES exists: still selected as the only match.
     expect(selectVoice(voices, 'es')?.localService).toBe(false);
-    // Tamil has a local voice: it wins over the remote one.
-    expect(selectVoice(voices, 'ta')?.localService).toBe(true);
+    // German has a local voice: it wins over the remote one.
+    expect(selectVoice(voices, 'de')?.localService).toBe(true);
   });
 
   it('returns null when no voice matches the language', () => {
