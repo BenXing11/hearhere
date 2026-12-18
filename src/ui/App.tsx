@@ -268,7 +268,7 @@ export function App() {
         <div className="lead">
           <div className="tagline">
             <FoldText
-              text="A different way to read, No Braille required! Just point at the words with your finger"
+              text="Point at any word to hear it. Hold still to understand it."
               color="#9dacc1"
               fontWeight={400}
               fontSize="clamp(0.4rem, 1.8vw, 1.9rem)"

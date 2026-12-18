@@ -110,16 +110,20 @@ body {
    gutter; then a gap of 0.12 x wordmark font size, minus the tagline's own
    leading above its caps (0.2 x tagline font size). Relative offset from the
    top of the stage (which starts at the page top).
-   max-content: the box is exactly the text's width, so .lead stops at the
-   camera frame's right edge. nowrap keeps the whole sentence on one straight
-   line. */
+   max-content: the box tracks the text's width, so .lead stops at the camera
+   frame's right edge. nowrap keeps the whole sentence on one straight line.
+   min-width preserves the stage width of the original 84-character tagline
+   (33.3em at this font size) so a shorter line never shrinks the capture
+   frame or shifts the control panel inward. */
 .tagline {
+  --tagline-font-size: clamp(0.4rem, 1.8vw, 1.9rem);
   position: relative;
   top: calc(
     clamp(16px, 2.4vw, 36px) + 1.13 * clamp(2.5rem, 7.2vw, 7rem) -
-      0.2 * clamp(0.4rem, 1.8vw, 1.9rem)
+      0.2 * var(--tagline-font-size)
   );
   width: max-content;
+  min-width: calc(33.3 * var(--tagline-font-size));
   white-space: nowrap;
 }
 
