@@ -130,9 +130,10 @@ export class Controller {
     this.hosts = hosts;
     this.overlay = new VideoOverlay(hosts.frame, hosts.video, hosts.overlayCanvas);
 
-    // Word boxes redraw from the store — React is not involved.
+    // Word boxes redraw from the store — React is not involved. Demo mode
+    // shows every box; prototype/camera mode only draws the active word.
     this.unsubscribeStore = store.subscribe((snap) => {
-      this.overlay?.render(snap.words);
+      this.overlay?.render(snap.words, snap.mode !== 'camera');
     });
 
     const onMouseMove = (e: MouseEvent): void => this.handleFrameMouse(e.clientX, e.clientY);

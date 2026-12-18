@@ -80,7 +80,8 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 - Select the word whose horizontal span contains fingertip x and whose bottom
   edge is nearest above the fingertip, within a small tolerance and a maximum
   distance.
-- Hover: outline only. Commit: 500 ms dwell (configurable 400-900) at low
+- Hover: outline only (in prototype/camera mode that single active box is the
+  only word box drawn; demo mode keeps all scanned word boxes). Commit: 500 ms dwell (configurable 400-900) at low
   speed, then fill and speak. Once a word is committed, gently gliding to
   another word on the same line commits at about 200 ms (configurable); fast
   movement, a different line, about 0.6 s with no word, hand loss or a new

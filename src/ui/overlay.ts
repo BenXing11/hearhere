@@ -17,6 +17,8 @@ export class VideoOverlay {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private words: WordRecord[] = [];
+  /** Demo mode shows every word box; camera/prototype mode only the active one. */
+  private allBoxes = true;
   /** Camera px -> on-screen CSS px */
   private scale = 1;
   private medianH = 0;
@@ -105,9 +107,10 @@ export class VideoOverlay {
     }
   }
 
-  /** New words from the store. */
-  render(words: WordRecord[]): void {
+  /** New words from the store. `allBoxes` is true in demo mode. */
+  render(words: WordRecord[], allBoxes: boolean): void {
     this.words = words;
+    this.allBoxes = allBoxes;
     this.medianH = medianWordHeight(words);
     this.draw();
   }
@@ -164,7 +167,14 @@ export class VideoOverlay {
     const p = this.pointing;
 
     // Word boxes: thin outline, thicker on hover, filled once committed.
+    // Prototype/camera mode draws only the word the fingertip is on.
     for (let i = 0; i < this.words.length; i++) {
+      if (
+        !this.allBoxes &&
+        (!p || (i !== p.activeIndex && i !== p.committedIndex))
+      ) {
+        continue;
+      }
       const box = this.words[i].box;
       if (p && p.committedIndex === i) {
         this.ctx.fillStyle = 'rgba(46, 220, 254, 0.5)';
