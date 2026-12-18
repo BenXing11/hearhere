@@ -61,7 +61,7 @@ Supported explanation languages:
 
 | Language | `id` | Speech |
 | --- | --- | --- |
-| Simple English | `simple` | `en` voice |
+| English | `simple` | `en` voice |
 | German | `german` | `de` voice |
 | Japanese | `japanese` | `ja` voice |
 | Spanish | `spanish` | `es` voice |

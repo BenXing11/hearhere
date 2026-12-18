@@ -52,7 +52,7 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   whose mean word confidence passes wins; the winner is remembered for the
   session. Boxes map back to camera pixels.
 - shared/languages.mjs is the one source for the explain languages
-  (Simple English, German, Japanese, Spanish): the client picker and the server
+  (English, German, Japanese, Spanish): the client picker and the server
   validator both import it, so they cannot drift.
 - Demo mode: one bundled English sample page image (public/demo/english.png)
   goes through the same OCR and pointing, with the mouse as the fingertip; no

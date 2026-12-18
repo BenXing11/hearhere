@@ -7,7 +7,7 @@ import Lanyard from './Lanyard';
 import SpecularButton from './SpecularButton';
 import { Stage } from './Stage';
 import WarpText from './WarpText';
-import { controller } from './controller';
+import { controller, store } from './controller';
 import './App.css';
 
 /* Lanyard sizing. The badge keeps its ~190:237 portrait ratio (set in
@@ -30,8 +30,12 @@ const LANYARD_MIN_CARD_H = 140;
 const LANYARD_CARD_SHRINK = 6;
 // The "Built for" button greets the visitor in the lanyard's place. On click
 // it fades away gently, and this long after the click (ms) the lanyard starts
-// its drop from above the page edge.
+// its drop from above the page edge. After 11 s without any interaction the
+// card is pulled back up and the button fades back in.
 const LANYARD_REVEAL_DELAY = 1500;
+const LANYARD_IDLE_MS = 11_000;
+
+type LanyardPhase = 'button' | 'dismissing' | 'shown' | 'retracting';
 
 /* The frosted box around the control panel (not the Built for / lanyard strip
    above it). Measured from the real panel box and padded on every side; the
@@ -95,16 +99,20 @@ export function App() {
     };
   }, []);
 
-  /* Lanyard reveal: hidden by default behind the "Built for" button. A click
-     fades the button out and starts the reveal timer; when it fires the
-     lanyard drops in from above the top edge. */
-  const [builtByDismissed, setBuiltByDismissed] = useState(false);
-  const [lanyardRevealed, setLanyardRevealed] = useState(false);
+  /* Lanyard cycle: hidden behind the "Built for" button -> click fades the
+     button out -> delay -> lanyard drops in -> 11 s idle retracts it -> button
+     fades back in. Any interaction resets the idle countdown. */
+  const [lanyardPhase, setLanyardPhase] = useState<LanyardPhase>('button');
+  const revealedOnce = useRef(false);
   const revealTimer = useRef<number | null>(null);
   const dismissBuiltBy = () => {
-    if (builtByDismissed) return;
-    setBuiltByDismissed(true);
-    revealTimer.current = window.setTimeout(() => setLanyardRevealed(true), LANYARD_REVEAL_DELAY);
+    if (lanyardPhase !== 'button') return;
+    setLanyardPhase('dismissing');
+    revealTimer.current = window.setTimeout(() => {
+      revealTimer.current = null;
+      revealedOnce.current = true;
+      setLanyardPhase('shown');
+    }, LANYARD_REVEAL_DELAY);
   };
   useEffect(
     () => () => {
@@ -112,6 +120,58 @@ export function App() {
     },
     []
   );
+
+  const lanyardActive = lanyardPhase === 'dismissing' || lanyardPhase === 'shown';
+  useEffect(() => {
+    if (!lanyardActive) return undefined;
+    let idleTimer = 0;
+    const withdraw = () => {
+      idleTimer = 0;
+      setLanyardPhase((phase) =>
+        phase === 'dismissing' || phase === 'shown' ? 'retracting' : phase
+      );
+    };
+    const bump = () => {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(withdraw, LANYARD_IDLE_MS);
+    };
+    bump();
+    const events = [
+      'pointermove',
+      'pointerdown',
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'wheel',
+      'touchstart',
+      'touchmove',
+      'scroll'
+    ] as const;
+    events.forEach((type) =>
+      window.addEventListener(type, bump, { capture: true, passive: true })
+    );
+    let last = store.get();
+    const unsubscribe = store.subscribe((snap) => {
+      if (
+        snap.state !== last.state ||
+        snap.words !== last.words ||
+        snap.language !== last.language ||
+        snap.mouse !== last.mouse ||
+        snap.mode !== last.mode ||
+        snap.demo !== last.demo
+      ) {
+        bump();
+      }
+      last = snap;
+    });
+    return () => {
+      window.clearTimeout(idleTimer);
+      events.forEach((type) =>
+        window.removeEventListener(type, bump, { capture: true })
+      );
+      unsubscribe();
+    };
+  }, [lanyardActive]);
 
   useLayoutEffect(() => {
     const slot = slotRef.current;
@@ -240,10 +300,18 @@ export function App() {
         <div
           className="lanyard-slot"
           ref={slotRef}
-          data-revealed={lanyardRevealed ? '' : undefined}
+          data-revealed={
+            lanyardPhase === 'shown' || lanyardPhase === 'retracting' ? '' : undefined
+          }
         >
-          {!lanyardRevealed && (
-            <div className="built-by-slot" data-dismissed={builtByDismissed ? '' : undefined}>
+          {lanyardPhase !== 'shown' && lanyardPhase !== 'retracting' && (
+            <div
+              className="built-by-slot"
+              data-dismissed={lanyardPhase === 'dismissing' ? '' : undefined}
+              data-return={
+                lanyardPhase === 'button' && revealedOnce.current ? '' : undefined
+              }
+            >
               <SpecularButton
                 size="lg"
                 radius={18}
@@ -275,7 +343,9 @@ export function App() {
             anchor="right"
             strapLength={LANYARD_STRAP_LENGTH}
             breeze={1}
-            revealed={lanyardRevealed}
+            interactive={lanyardPhase === 'shown'}
+            revealed={lanyardPhase === 'shown'}
+            onWithdrawn={() => setLanyardPhase('button')}
           />
         </div>
       </div>

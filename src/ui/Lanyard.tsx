@@ -43,8 +43,11 @@ export interface LanyardProps {
   intro?: boolean;
   /** False keeps the lanyard hidden and idle. Flipping to true drops the
    *  whole lanyard in from above the top edge, then hands over to the normal
-   *  hanging simulation. */
+   *  hanging simulation. Flipping back to false pulls it up off the top edge
+   *  again and fires `onWithdrawn` once it is clear. */
   revealed?: boolean;
+  /** Called after a reveal(false) retract has finished pulling the card up. */
+  onWithdrawn?: () => void;
   className?: string;
   style?: CSSProperties;
 }
@@ -71,6 +74,7 @@ interface Settings {
   interactive: boolean;
   intro: boolean;
   revealed: boolean;
+  onWithdrawn?: () => void;
 }
 
 interface Images {
@@ -208,6 +212,18 @@ const CARD_PAD = 0.06;
 // clearance so the card starts completely off screen).
 const DROP_MS = 700;
 const DROP_LIFT = 0.3;
+// Idle retract: pull the anchor back off the top edge with a little extra
+// clearance so the card is fully hidden before the canvas is released.
+const WITHDRAW_MS = 700;
+const WITHDRAW_EXTRA = 0.6;
+
+interface Drop {
+  start: number;
+  duration: number;
+  fromOffset: number;
+  toOffset: number;
+  kind: 'drop' | 'withdraw';
+}
 
 const FINISHES: Record<string, FinishLook> = {
   glossy: { roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, foil: 0, anisotropy: 0 },
@@ -945,6 +961,7 @@ const Lanyard = ({
   interactive = true,
   intro = true,
   revealed = true,
+  onWithdrawn,
   className = '',
   style
 }: LanyardProps) => {
@@ -973,7 +990,8 @@ const Lanyard = ({
     breeze,
     interactive,
     intro,
-    revealed
+    revealed,
+    onWithdrawn
   };
 
   // Layout effect so reveal changes are applied (raised, rendered above the
@@ -1104,7 +1122,7 @@ const Lanyard = ({
     let alive = true;
     let placed = false;
     let revealedState = false;
-    let drop: { start: number; duration: number; distance: number } | null = null;
+    let drop: Drop | null = null;
     const restAnchor = new THREE.Vector3();
     let dropDistance = 0;
     let hovering = false;
@@ -1189,7 +1207,38 @@ const Lanyard = ({
       sim.anchor.y += dropDistance;
       placeHanging(sim, layout, false);
       sim.calm = 0;
-      drop = { start: performance.now(), duration: DROP_MS, distance: dropDistance };
+      drop = {
+        start: performance.now(),
+        duration: DROP_MS,
+        fromOffset: dropDistance,
+        toOffset: 0,
+        kind: 'drop'
+      };
+      render();
+      start();
+    };
+
+    const startWithdraw = () => {
+      if (!placed) return;
+      sim.grab = null;
+      press = null;
+      drop = null;
+      if (reducedMotion) {
+        revealedState = false;
+        settingsRef.current?.onWithdrawn?.();
+        return;
+      }
+      sim.anchor.copy(restAnchor);
+      sim.nodes[0].copy(sim.anchor);
+      sim.previous[0].copy(sim.anchor);
+      sim.calm = 0;
+      drop = {
+        start: performance.now(),
+        duration: WITHDRAW_MS,
+        fromOffset: 0,
+        toOffset: dropDistance + WITHDRAW_EXTRA,
+        kind: 'withdraw'
+      };
       render();
       start();
     };
@@ -1270,9 +1319,11 @@ const Lanyard = ({
       }
       canvas.style.touchAction = s.interactive ? 'pan-y' : 'auto';
 
-      if (s.revealed && !revealedState) {
+      if (s.revealed && (!revealedState || drop?.kind === 'withdraw')) {
         revealedState = true;
         startDrop();
+      } else if (!s.revealed && revealedState && drop?.kind !== 'withdraw') {
+        startWithdraw();
       }
       applied = { layoutKey, framingKey, imageKey, faceKey, strapColor: s.strapColor, strapScale };
       if (revealedState) start();
@@ -1443,19 +1494,32 @@ const Lanyard = ({
       last = now;
       time += dt;
       if (drop) {
-        // The anchor descends from above the top edge with a gravity-like
-        // ease-in; the card follows through the rope constraint and the
-        // normal physics supply the lag and settle once the anchor stops.
+        // Reveal descends like gravity; the idle withdraw pulls the anchor
+        // back up with a gentler ease and extra clearance off the top edge.
         const progress = clamp((now - drop.start) / drop.duration, 0, 1);
-        const fall = progress * progress;
-        sim.anchor.set(restAnchor.x, restAnchor.y + drop.distance * (1 - fall), 0);
+        const eased =
+          drop.kind === 'drop'
+            ? progress * progress
+            : progress * progress * (3 - 2 * progress);
+        const offset = mix(drop.fromOffset, drop.toOffset, eased);
+        sim.anchor.set(restAnchor.x, restAnchor.y + offset, 0);
         sim.nodes[0].copy(sim.anchor);
         sim.previous[0].copy(sim.anchor);
         if (progress >= 1) {
+          const finished = drop;
+          drop = null;
+          if (finished.kind === 'withdraw') {
+            sim.anchor.set(restAnchor.x, restAnchor.y + finished.toOffset, 0);
+            sim.nodes[0].copy(sim.anchor);
+            sim.previous[0].copy(sim.anchor);
+            revealedState = false;
+            render();
+            settingsRef.current?.onWithdrawn?.();
+            return;
+          }
           sim.anchor.copy(restAnchor);
           sim.nodes[0].copy(sim.anchor);
           sim.previous[0].copy(sim.anchor);
-          drop = null;
         }
       } else if (sim.nodes[0].distanceToSquared(restAnchor) > 1e-10) {
         sim.anchor.copy(restAnchor);
@@ -1470,7 +1534,7 @@ const Lanyard = ({
       }
       render();
       const resting = sim.calm > 1.2 && !sim.grab && current.breeze === 0;
-      if (visible && !resting) raf = requestAnimationFrame(tick);
+      if (visible && revealedState && !resting) raf = requestAnimationFrame(tick);
     };
 
     const start = () => {

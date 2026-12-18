@@ -438,6 +438,25 @@ body {
   pointer-events: none;
 }
 
+/* Returning after the lanyard's idle retract: mount fresh and settle back in
+   over the same 450 ms curve as the dismiss transition. */
+.built-by-slot[data-return] {
+  animation: built-by-return 450ms ease;
+}
+
+@keyframes built-by-return {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateX(-50%) translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateX(-50%);
+  }
+}
+
 /* The SpecularButton keeps its supplied configuration verbatim (4% white
    tint, lineColor #9acbf2) and its component code is untouched; autoAnimate
    loops that blue rim highlight + glow around the button at the same level

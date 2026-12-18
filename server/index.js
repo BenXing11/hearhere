@@ -29,7 +29,7 @@ const limiter = createRateLimiter({ windowMs: RATE_WINDOW_MS, max: RATE_MAX });
 /** Per-language instructions for the model, indexed by shared language id. */
 const INSTRUCTIONS = {
   simple:
-    'Explain the word for a young reader in simple English: a short definition of one or two sentences, at most 25 words, using easy words.',
+    'Explain the word for a young reader in English: a short definition of one or two sentences, at most 25 words, using easy words.',
   german:
     'Explain the word in German for a young reader: a short German explanation or translation of one or two sentences.',
   japanese:
