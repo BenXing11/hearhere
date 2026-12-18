@@ -167,18 +167,18 @@ export class VideoOverlay {
     for (let i = 0; i < this.words.length; i++) {
       const box = this.words[i].box;
       if (p && p.committedIndex === i) {
-        this.ctx.fillStyle = 'rgba(255, 204, 0, 0.55)';
+        this.ctx.fillStyle = 'rgba(46, 220, 254, 0.5)';
         this.ctx.fillRect(box.x, box.y, box.w, box.h);
         this.ctx.lineWidth = lineWidth * 1.5;
-        this.ctx.strokeStyle = 'rgba(255, 204, 0, 1)';
+        this.ctx.strokeStyle = 'rgba(46, 220, 254, 1)';
         this.ctx.strokeRect(box.x, box.y, box.w, box.h);
       } else if (p && p.activeIndex === i) {
         this.ctx.lineWidth = lineWidth * 2.5;
-        this.ctx.strokeStyle = 'rgba(255, 230, 120, 1)';
+        this.ctx.strokeStyle = 'rgba(120, 235, 255, 1)';
         this.ctx.strokeRect(box.x, box.y, box.w, box.h);
       } else {
         this.ctx.lineWidth = lineWidth;
-        this.ctx.strokeStyle = 'rgba(255, 204, 0, 0.95)';
+        this.ctx.strokeStyle = 'rgba(46, 220, 254, 0.95)';
         this.ctx.strokeRect(box.x, box.y, box.w, box.h);
       }
     }
