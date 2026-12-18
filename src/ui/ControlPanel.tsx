@@ -263,7 +263,7 @@ export default function ControlPanel({ taglineDone }: { taglineDone: boolean }) 
               text={
                 demo
                   ? 'Point with your cursor, hold still to hear it'
-                  : 'Keep your camera and page completely still'
+                  : 'Keep the page still — only your fingertip needs to be in view'
               }
               effect="tilt"
               animateBy="words"

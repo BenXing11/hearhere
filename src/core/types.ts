@@ -55,6 +55,8 @@ export interface FingertipSample {
   /** Raw position in camera-image pixels. */
   x: number;
   y: number;
+  /** The page moved or the lighting changed too much to trust this frame. */
+  unstable?: boolean;
 }
 
 /** High-frequency pointing output, consumed by the overlay every frame. */

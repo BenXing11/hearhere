@@ -50,6 +50,34 @@ export const config = {
     minTrackingConfidence: 0.4,
   },
 
+  finger: {
+    /** Width of the downscaled frames compared with the scanned page, px. */
+    width: 480,
+    /** Chroma difference (0-510) that marks a pixel as hand rather than page. */
+    chromaThreshold: 10,
+    /** Luma difference that, together with a small chroma shift, marks a
+     *  pale hand. Neutral shadows keep their chroma and stay out. */
+    shadowThreshold: 22,
+    /** Smallest hand component, as a fraction of the processing frame. */
+    minAreaFraction: 0.004,
+    /** How far up from the bottom edge counts as entering the frame. */
+    edgeBandFraction: 0.08,
+    /** Above this much foreground the page is assumed to have moved. */
+    maxAreaFraction: 0.45,
+    /** Minimum width of the topmost run used as the fingertip, px. */
+    tipRunPx: 3,
+    /** Gap between the two frames compared before a scan, ms. */
+    stabilityGapMs: 260,
+    /** Width of each frame compared before a scan, px. */
+    stabilityWidthPx: 160,
+    /** Mean per-channel difference that still counts as a still view (0-255). */
+    stabilityMeanThreshold: 5,
+    /** Fraction of pixels allowed to change before the view is unstable. */
+    stabilityChangedFraction: 0.03,
+    /** Per-pixel difference that counts as changed during a stability check. */
+    stabilityPixelThreshold: 18,
+  },
+
   pointing: {
     /** Dwell time to commit the first word, ms (tunable range 400-900). */
     dwellMs: 500,

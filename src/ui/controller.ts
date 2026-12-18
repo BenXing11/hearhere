@@ -12,12 +12,15 @@ import { hasVoiceFor, initSpeech, speakExplanation, speakWord, unlockSpeech } fr
 import { createStore, type SourceMode } from '../core/state';
 import type { AppState, FingertipSample, PointingFrame, WordRecord } from '../core/types';
 import {
-  disposeTracking,
-  handVisible,
-  initTracking,
-  startTrackingLoop,
-  type TrackingLoop,
-} from '../core/tracking';
+  captureFingerReference,
+  checkViewStable,
+  disposeFingerTracking,
+  initFingerTracking,
+  resetFingerReference,
+  setFingerReference,
+  startFingerTrackingLoop,
+  type FingerTrackingLoop,
+} from '../core/fingerTracking';
 import { languages } from '../../shared/languages.mjs';
 import type { CardModel, CardPlace } from './cardPlace';
 import { scanArmed } from './status';
@@ -65,6 +68,12 @@ const storedLanguage = (): string => {
 /** The demo's single English sample page; the picker changes only the explanation. */
 const DEMO_PAGE_SRC = '/demo/english.png';
 
+/** Shown once if the reference comparison says the page has moved. */
+const PAGE_MOVED_ERROR = 'The page moved or the light changed — scan again.';
+/** Shown before Scan if the view is not still enough for a reference frame. */
+const VIEW_NOT_STILL_ERROR =
+  'A hand is in view or the page is moving — keep your hand out of the frame, then press Scan.';
+
 export class Controller {
   private hosts: ControllerHosts | null = null;
   private overlay: VideoOverlay | null = null;
@@ -77,8 +86,12 @@ export class Controller {
   private language: string = storedLanguage();
   private currentStream: MediaStream | null = null;
   private requestedDeviceId: string | undefined;
-  private trackingLoop: TrackingLoop | null = null;
+  private trackingLoop: FingerTrackingLoop | null = null;
   private trackingStarted = false;
+  /** One Scan at a time, including the pre-scan stillness check. */
+  private scanBusy = false;
+  /** The page-moved error is already showing; do not republish it every frame. */
+  private fingerUnstable = false;
   /** Bumped by every camera start/stop so late opens can discard themselves. */
   private cameraToken = 0;
   /** Bumped by mode/language switches so late scans cannot land on a new source. */
@@ -155,7 +168,7 @@ export class Controller {
     this.scanToken += 1;
     this.cancelDefine();
     this.stopTrackingLoop();
-    disposeTracking();
+    disposeFingerTracking();
     this.currentStream?.getTracks().forEach((t) => t.stop());
     this.currentStream = null;
     if (this.hosts) this.hosts.video.srcObject = null;
@@ -462,6 +475,8 @@ export class Controller {
     this.lastFrame = null;
     this.cancelDefine();
     this.stopTrackingLoop();
+    resetFingerReference();
+    this.fingerUnstable = false;
     this.stopStream();
     store.set({
       mode: 'off',
@@ -485,6 +500,8 @@ export class Controller {
     this.overlay?.clearPointing();
     this.lastFrame = null;
     this.cancelDefine();
+    resetFingerReference();
+    this.fingerUnstable = false;
     store.set({
       mode: 'camera',
       demo: false,
@@ -548,6 +565,8 @@ export class Controller {
     this.lastFrame = null;
     this.cancelDefine();
     this.stopTrackingLoop();
+    resetFingerReference();
+    this.fingerUnstable = false;
     this.stopStream();
     if (this.hosts) this.hosts.demoPage.src = DEMO_PAGE_SRC;
     this.fitDemoImage();
@@ -585,42 +604,89 @@ export class Controller {
   private async runScan(): Promise<void> {
     const snap = store.get();
     const armed: AppState[] = ['live', 'ready', 'hovering', 'committing', 'speaking', 'defining'];
-    if (!armed.includes(snap.state) || this.mode === 'off') return;
-    unlockSpeech(); // the first Scan gesture also unlocks speechSynthesis
-    if (this.mode === 'camera' && !this.mouseMode && handVisible(config.tracking.presenceHoldMs)) {
-      store.set({ error: 'A hand is in view — move it out of the camera, then press Scan.' });
-      this.publishScan('error');
-      return;
-    }
-    const sourceMode = this.mode;
-    const token = ++this.scanToken;
-    store.set({ state: 'scanning', error: null });
-    this.publishScan('start');
+    if (!armed.includes(snap.state) || this.mode === 'off' || this.scanBusy) return;
+
+    this.scanBusy = true;
     try {
-      await initOcr((progress) => {
-        if (token === this.scanToken) store.set({ ocrProgress: progress });
-      });
-      if (token !== this.scanToken) return;
-      store.set({ ocrProgress: null });
-      const source = sourceMode === 'demo' ? this.hosts?.demoPage : this.hosts?.video;
-      if (!source) throw new Error('the page is not ready yet');
-      const outcome = await scanFrame(source);
-      if (token !== this.scanToken) return;
-      this.pointing = createPointingState();
-      this.overlay?.clearPointing(); // fresh words, fresh pointing
-      this.cancelDefine();
-      store.set({ state: 'ready', words: outcome.words, scan: outcome.stats });
-      this.publishScan('done');
-    } catch (err) {
-      if (token !== this.scanToken) return;
-      const message = err instanceof Error ? err.message : String(err);
-      store.set({
-        state: 'live',
-        words: [],
-        scan: null,
-        error: `Scan failed — ${message}. Hold the page flat under the camera and try again.`,
-      });
-      this.publishScan('error');
+      unlockSpeech(); // the first Scan gesture also unlocks speechSynthesis
+
+      const sourceMode = this.mode;
+      const cameraInput = sourceMode === 'camera' && !this.mouseMode;
+      const video = this.hosts?.video;
+
+      // The scanned frame becomes the tracker's background. A hand or a
+      // moving page in that frame would become invisible, so check first.
+      if (cameraInput) {
+        if (!video) {
+          store.set({ error: 'The camera is not ready yet.' });
+          this.publishScan('error');
+          return;
+        }
+        const still = await checkViewStable(video);
+        if (!still.stable) {
+          store.set({ error: VIEW_NOT_STILL_ERROR });
+          this.publishScan('error');
+          return;
+        }
+      }
+
+      const token = ++this.scanToken;
+      store.set({ state: 'scanning', error: null });
+      this.publishScan('start');
+      resetFingerReference();
+      this.fingerUnstable = false;
+
+      let reference: ImageBitmap | null = null;
+      try {
+        await initOcr((progress) => {
+          if (token === this.scanToken) store.set({ ocrProgress: progress });
+        });
+        if (token !== this.scanToken) return;
+        store.set({ ocrProgress: null });
+        const source = sourceMode === 'demo' ? this.hosts?.demoPage : video;
+        if (!source) throw new Error('the page is not ready yet');
+
+        // OCR loading can take a few seconds on the first scan. Check again
+        // right before the frame is taken.
+        if (cameraInput && video) {
+          const still = await checkViewStable(video);
+          if (!still.stable) {
+            throw new Error(
+              'the view changed while scanning — keep your hand out of the frame and the page still',
+            );
+          }
+        }
+
+        if (sourceMode === 'camera') reference = await captureFingerReference(source);
+        const outcome = await scanFrame(source);
+        if (token !== this.scanToken) {
+          reference?.close();
+          return;
+        }
+
+        this.pointing = createPointingState();
+        this.overlay?.clearPointing(); // fresh words, fresh pointing
+        this.cancelDefine();
+        store.set({ state: 'ready', words: outcome.words, scan: outcome.stats });
+        if (reference) {
+          setFingerReference(reference);
+          reference = null;
+        }
+        this.publishScan('done');
+      } catch (err) {
+        reference?.close();
+        if (token !== this.scanToken) return;
+        const message = err instanceof Error ? err.message : String(err);
+        store.set({
+          state: 'live',
+          words: [],
+          scan: null,
+          error: `Scan failed — ${message}. Hold the page flat under the camera and try again.`,
+        });
+        this.publishScan('error');
+      }
+    } finally {
+      this.scanBusy = false;
     }
   }
 
@@ -630,19 +696,19 @@ export class Controller {
     if (this.trackingStarted) return;
     this.trackingStarted = true;
     try {
-      await initTracking();
+      await initFingerTracking();
       // Camera may have stopped, switched to demo, or a newer start may have
       // claimed the loop while the worker was loading.
       if (token !== this.cameraToken || this.mode !== 'camera' || this.trackingLoop) return;
       const video = this.hosts?.video;
       if (!video) return;
-      this.trackingLoop = startTrackingLoop(video, (sample) => this.onHandSample(sample));
+      this.trackingLoop = startFingerTrackingLoop(video, (sample) => this.onHandSample(sample));
     } catch (err) {
       if (token !== this.cameraToken || this.mode !== 'camera') return;
       const message = err instanceof Error ? err.message : String(err);
       this.trackingStarted = false; // a later camera start may retry
       store.set({
-        error: `Hand tracking failed to load — pointing is disabled. ${message}`,
+        error: `Finger tracking failed to start — pointing is disabled. ${message}`,
       });
     }
   }
@@ -655,6 +721,17 @@ export class Controller {
 
   private onHandSample(sample: FingertipSample): void {
     if (this.mode !== 'camera' || this.mouseMode) return; // the mouse drives pointing instead
+    if (sample.unstable) {
+      if (!this.fingerUnstable) {
+        this.fingerUnstable = true;
+        store.set({ error: PAGE_MOVED_ERROR });
+      }
+      return;
+    }
+    if (this.fingerUnstable) {
+      this.fingerUnstable = false;
+      if (store.get().error === PAGE_MOVED_ERROR) store.set({ error: null });
+    }
     this.feedPointing(sample);
   }
 
