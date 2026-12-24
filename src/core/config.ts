@@ -33,23 +33,6 @@ export const config = {
     orientationMinMeanConfidence: 70,
   },
 
-  tracking: {
-    /** Width of the copy fed to the hand landmarker, px. Bigger inputs
-     *  lock onto hands that are small in the frame. */
-    inputWidthPx: 960,
-    /** One hand is all pointing needs. */
-    numHands: 1,
-    /** Scan is blocked while a hand was seen within this many ms.
-     *  Generous, because detection flickers at the edge of range. */
-    presenceHoldMs: 800,
-    /** Palm detection confidence needed to lock onto a hand (0-1).
-     *  Default is 0.5; lower locks onto harder, smaller hands. */
-    minHandDetectionConfidence: 0.35,
-    /** Tracking confidence below which palm detection re-triggers (0-1).
-     *  Default is 0.5; lower holds the lock through weaker frames. */
-    minTrackingConfidence: 0.4,
-  },
-
   finger: {
     /** Width of the downscaled frames compared with the scanned page, px. */
     width: 480,
@@ -112,6 +95,41 @@ export const config = {
     /** Samples within this many median word heights of their mean
      *  count as still; a wider spread restarts the stillness window. */
     stillRadiusHeights: 0.5,
+  },
+
+  lineRead: {
+    /** A sweep under a line must cross at least this fraction of its width. */
+    minLineFraction: 0.5,
+    /** ...and at least this many median word heights of rightward travel. */
+    minTravelHeights: 2,
+    /** A sweep that takes longer than this is abandoned, ms. */
+    maxDurationMs: 1800,
+    /** A gap between samples longer than this breaks the sweep, ms. */
+    maxGapMs: 180,
+    /** The fingertip may overlap the line's bottom edge by at most this many
+     *  median word heights (fingertip above the bottom edge). */
+    aboveToleranceHeights: 0.35,
+    /** The fingertip may sit at most this many median word heights below the
+     *  line's bottom edge to count as sweeping underneath it. */
+    bandBelowHeights: 1.2,
+    /** Extra horizontal reach beyond the line's left and right ends. */
+    sideMarginHeights: 1.5,
+    /** Maximum vertical drift allowed during one sweep. */
+    maxDriftHeights: 0.8,
+    /** Rightward movement before the sweep direction counts, so jitter at the
+     *  start does not latch the anchor in the wrong place. */
+    startJitterHeights: 0.4,
+    /** Moving back left by more than this restarts the sweep. */
+    reversalHeights: 0.8,
+    /** Leaving a spoken line's band for this long re-arms it, ms. */
+    rearmMs: 350,
+  },
+
+  syllables: {
+    /** A word always gets a syllable breakdown at this many syllables. */
+    minSyllables: 3,
+    /** A two-syllable word also qualifies once it is this many letters long. */
+    longTwoSyllableLetters: 8,
   },
 
   explain: {

@@ -1,8 +1,7 @@
 /**
  * Finger-only pointing: the scanned page is the background, so anything that
  * differs from it is the hand. Works when only the index fingertip is inside
- * the camera frame, which is exactly where MediaPipe's palm-based landmarker
- * gives up.
+ * the camera frame, which is where palm-based hand trackers give up.
  *
  * Everything here is pure typed-array work. No DOM, no worker, no config
  * import: the worker gets its parameters in the init message and the tests

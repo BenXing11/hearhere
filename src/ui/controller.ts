@@ -8,7 +8,23 @@ import {
   type PointingParams,
   type PointingState,
 } from '../core/pointing';
-import { hasVoiceFor, initSpeech, speakExplanation, speakWord, unlockSpeech } from '../core/speech';
+import {
+  hasVoiceFor,
+  initSpeech,
+  speakExplanation,
+  speakLine,
+  speakWord,
+  stopSpeaking,
+  unlockSpeech,
+} from '../core/speech';
+import {
+  advanceLineSweep,
+  createLineSweepState,
+  lineWordIndices,
+  type LineSweepParams,
+  type LineSweepState,
+} from '../core/lineSweep';
+import { syllableBreakdown } from '../core/syllables';
 import { createStore, type SourceMode } from '../core/state';
 import type { AppState, FingertipSample, PointingFrame, WordRecord } from '../core/types';
 import {
@@ -28,7 +44,7 @@ import { VideoOverlay } from './overlay';
 
 /**
  * The bridge between core and React. This class owns every platform
- * resource and all app logic — camera stream, OCR worker, hand tracking,
+ * resource and all app logic — camera stream, OCR worker, finger tracking,
  * the pointing machine, speech, definitions, demo mode — and imports
  * no React. Components render the store and call actions; per-frame
  * work writes to the overlay canvas directly, never through React
@@ -103,15 +119,24 @@ export class Controller {
   private pointing: PointingState = createPointingState();
   private lastFrame: PointingFrame | null = null;
   private speechActive = false;
+  /** Gesture detector for sweeping left-to-right underneath a line. */
+  private lineSweep: LineSweepState = createLineSweepState();
+  /** True while a swept line is being read aloud (suppresses normal pointing). */
+  private lineReading = false;
+  /** Bumped on every line-read start/stop so stale callbacks are ignored. */
+  private lineReadSeq = 0;
   /** Mouse fallback in camera mode (always on in demo mode). */
   private mouseMode = localStorage.getItem('hearhere.mouse') === 'on';
   /** True while the finger tracker currently sees a fingertip in camera mode. */
   private fingerPresent = false;
   /** True while finger samples are the input driving pointing. */
   private fingerDriving = false;
+  /** Sticky notice while finger tracking is down, preserved across scans. */
+  private trackingError: string | null = null;
 
   /** The current definition request; anything else makes it stale. */
   private defineToken = 0;
+  private defineAbort: AbortController | null = null;
   private explaining = false;
 
   // Card pub/sub — ExplainCard subscribes with useSyncExternalStore.
@@ -129,7 +154,9 @@ export class Controller {
    * a no-op, so a future StrictMode double-mount stays survivable.
    */
   attach(hosts: ControllerHosts): () => void {
-    if (this.hosts) return () => this.detach();
+    // Already attached: the second attach is a no-op and its cleanup must not
+    // tear down the live controller owned by the first attach.
+    if (this.hosts) return () => {};
     this.hosts = hosts;
     this.overlay = new VideoOverlay(hosts.frame, hosts.video, hosts.overlayCanvas);
 
@@ -175,6 +202,12 @@ export class Controller {
     this.scanToken += 1;
     this.clearScanFlash();
     this.cancelDefine();
+    this.cancelLineRead();
+    this.lineSweep = createLineSweepState();
+    stopSpeaking();
+    this.pointing = createPointingState();
+    this.lastFrame = null;
+    this.trackingError = null;
     this.stopTrackingLoop();
     disposeFingerTracking();
     this.resetFingerInput();
@@ -219,15 +252,8 @@ export class Controller {
   private boot(): void {
     store.set({ mode: this.mode, language: this.language, mouse: this.mouseMode });
     initSpeech();
-    void initOcr((progress) => store.set({ ocrProgress: progress }))
-      .then(() => store.set({ ocrProgress: null }))
-      .catch((err) => {
-        console.error('OCR engine failed to load', err);
-        store.set({
-          ocrProgress: null,
-          error: 'The OCR engine failed to load. It downloads once and then caches — check your connection and reload.',
-        });
-      });
+    // OCR loads lazily on the first Scan (with its progress shown in the
+    // loader), so opening the page never downloads the engine needlessly.
     void this.refreshDevices();
     // Demo first: no camera permission is requested until the user switches.
     if (this.mode === 'camera') void this.startCamera();
@@ -270,9 +296,11 @@ export class Controller {
     this.language = id;
     localStorage.setItem('hearhere.lang', id);
     store.set({ language: id });
-    // Resting on a word? Look it up again in the new language right away.
-    // The demo page and its scanned words stay exactly as they are.
-    if (this.lastFrame && this.lastFrame.activeIndex !== null) {
+    // Resting on a word whose explanation is already showing? Look it up
+    // again in the new language right away. Merely hovering over a word (no
+    // card yet) must wait for the normal dwell + stillness. The demo page and
+    // its scanned words stay exactly as they are.
+    if (this.card !== null && this.lastFrame && this.lastFrame.activeIndex !== null) {
       void this.onDefine(this.lastFrame.activeIndex);
     }
   }
@@ -338,6 +366,20 @@ export class Controller {
     stillRadiusHeights: config.pointing.stillRadiusHeights,
   };
 
+  private readonly lineSweepParams: LineSweepParams = {
+    minLineFraction: config.lineRead.minLineFraction,
+    minTravelHeights: config.lineRead.minTravelHeights,
+    maxDurationMs: config.lineRead.maxDurationMs,
+    maxGapMs: config.lineRead.maxGapMs,
+    aboveToleranceHeights: config.lineRead.aboveToleranceHeights,
+    bandBelowHeights: config.lineRead.bandBelowHeights,
+    sideMarginHeights: config.lineRead.sideMarginHeights,
+    maxDriftHeights: config.lineRead.maxDriftHeights,
+    startJitterHeights: config.lineRead.startJitterHeights,
+    reversalHeights: config.lineRead.reversalHeights,
+    rearmMs: config.lineRead.rearmMs,
+  };
+
   /** The mouse may act as the fingertip in demo mode, or in camera mode only
    *  when the Mouse toggle is on and the finger is not currently visible. */
   private mouseActive(): boolean {
@@ -354,6 +396,10 @@ export class Controller {
     const snap = store.get();
     const running: AppState[] = ['ready', 'hovering', 'committing', 'speaking', 'defining'];
     if (!running.includes(snap.state)) return; // no stable word set to point at
+    const sweep = advanceLineSweep(this.lineSweep, sample, snap.words, this.lineSweepParams);
+    this.lineSweep = sweep.state;
+    if (sweep.triggeredLineId !== null) this.startLineRead(sweep.triggeredLineId);
+
     const prevActive = this.pointing.activeIndex;
     const outcome = advancePointing(
       this.pointing,
@@ -365,10 +411,14 @@ export class Controller {
     this.pointing = outcome.state;
     this.lastFrame = outcome.frame;
     this.overlay?.renderPointing(outcome.frame);
-    if (outcome.state.activeIndex !== prevActive) this.cancelDefine(); // the word changed
-    for (const ev of outcome.events) {
-      if (ev.type === 'commit') this.onCommit(ev.index);
-      else if (ev.type === 'define') void this.onDefine(ev.index);
+    if (!this.lineReading && outcome.state.activeIndex !== prevActive) {
+      this.cancelDefine(); // the word changed
+    }
+    if (!this.lineReading) {
+      for (const ev of outcome.events) {
+        if (ev.type === 'commit') this.onCommit(ev.index);
+        else if (ev.type === 'define') void this.onDefine(ev.index);
+      }
     }
     this.syncPointingLabel();
   }
@@ -386,6 +436,65 @@ export class Controller {
         this.syncPointingLabel();
       },
     });
+  }
+
+  /* Line reading (a left-to-right sweep underneath a line) ------------------- */
+
+  /** Start reading one whole line from its first word to its last. */
+  private startLineRead(lineId: number): void {
+    const words = store.get().words;
+    const indices = lineWordIndices(words, lineId);
+    if (indices.length === 0) return;
+    const seq = ++this.lineReadSeq;
+    this.lineReading = true;
+    this.speechActive = false;
+    this.pointing = createPointingState();
+    this.lastFrame = null;
+    this.cancelDefine();
+    this.overlay?.renderLineRead(lineId, null);
+    const queued = speakLine(
+      indices.map((index) => ({ index, text: words[index].text })),
+      {
+        onWordStart: (index) => {
+          if (seq !== this.lineReadSeq || !this.lineReading) return;
+          this.speechActive = true;
+          this.overlay?.renderLineRead(lineId, index);
+          this.syncPointingLabel();
+        },
+        onEnd: () => {
+          if (seq !== this.lineReadSeq) return;
+          this.finishLineRead();
+        },
+      },
+    );
+    if (!queued) {
+      this.finishLineRead();
+      return;
+    }
+    this.syncPointingLabel();
+  }
+
+  /** The swept line finished reading naturally; resume normal pointing. */
+  private finishLineRead(): void {
+    this.lineReading = false;
+    this.speechActive = false;
+    this.pointing = createPointingState();
+    this.lastFrame = null;
+    this.overlay?.clearPointing();
+    this.syncPointingLabel();
+  }
+
+  /** Stop a line read and its speech — new scan, mode switch or teardown. */
+  private cancelLineRead(): void {
+    this.lineReadSeq += 1;
+    if (!this.lineReading) return;
+    this.lineReading = false;
+    this.speechActive = false;
+    stopSpeaking();
+    this.pointing = createPointingState();
+    this.lastFrame = null;
+    this.overlay?.clearPointing();
+    this.syncPointingLabel();
   }
 
   /* Definition / translation ------------------------------------------------ */
@@ -414,7 +523,12 @@ export class Controller {
     const word = snap.words[index];
     const lang = this.languageOf(this.language);
     if (!word || !lang) return;
+    const breakdown = syllableBreakdown(word.text, config.syllables);
+    const syllables = breakdown?.difficult ? breakdown.syllables : [];
     const token = ++this.defineToken;
+    this.defineAbort?.abort();
+    const abort = new AbortController();
+    this.defineAbort = abort;
     this.explaining = true;
     this.syncPointingLabel();
     this.publishCard({
@@ -423,14 +537,18 @@ export class Controller {
         word: word.text,
         languageLabel: lang.label,
         text: '',
+        syllables,
         code: '',
         spoken: false,
       },
       place: this.placeFor(word),
     });
 
-    const outcome = await requestExplain(word.text, word.lineText, lang.id);
-    if (token !== this.defineToken) return; // hand left, word changed or scan reset
+    const outcome = await requestExplain(word.text, word.lineText, lang.id, {
+      signal: abort.signal,
+    });
+    if (this.defineAbort === abort) this.defineAbort = null;
+    if (token !== this.defineToken) return; // hand left, word changed, scan reset or aborted
 
     this.explaining = false;
     if (outcome.status !== 'ok') {
@@ -440,6 +558,7 @@ export class Controller {
           word: word.text,
           languageLabel: lang.label,
           text: '',
+          syllables,
           code: outcome.message,
           spoken: false,
         },
@@ -456,6 +575,7 @@ export class Controller {
         word: word.text,
         languageLabel: lang.label,
         text: outcome.text,
+        syllables,
         code: '',
         spoken,
       },
@@ -479,6 +599,8 @@ export class Controller {
   /** Cancel the pending definition: hand left, word changed, new scan or mode. */
   private cancelDefine(): void {
     this.defineToken += 1; // any in-flight response becomes stale
+    this.defineAbort?.abort(); // stop the network request too
+    this.defineAbort = null;
     this.publishCard(null);
     if (this.explaining) {
       this.explaining = false;
@@ -521,7 +643,10 @@ export class Controller {
     this.overlay?.clearPointing();
     this.lastFrame = null;
     this.cancelDefine();
+    this.cancelLineRead();
+    this.lineSweep = createLineSweepState();
     this.stopTrackingLoop();
+    this.trackingError = null;
     resetFingerReference();
     this.resetFingerInput();
     this.fingerUnstable = false;
@@ -535,6 +660,7 @@ export class Controller {
       words: [],
       scan: null,
       error: null,
+      ocrProgress: null,
     });
   }
 
@@ -549,6 +675,9 @@ export class Controller {
     this.overlay?.clearPointing();
     this.lastFrame = null;
     this.cancelDefine();
+    this.cancelLineRead();
+    this.lineSweep = createLineSweepState();
+    this.trackingError = null;
     resetFingerReference();
     this.resetFingerInput();
     this.fingerUnstable = false;
@@ -561,6 +690,7 @@ export class Controller {
       cameraId: deviceId ?? null,
       words: [],
       scan: null,
+      ocrProgress: null,
     });
     try {
       const cam = await openCamera(deviceId);
@@ -615,7 +745,10 @@ export class Controller {
     this.overlay?.clearPointing();
     this.lastFrame = null;
     this.cancelDefine();
+    this.cancelLineRead();
+    this.lineSweep = createLineSweepState();
     this.stopTrackingLoop();
+    this.trackingError = null;
     resetFingerReference();
     this.resetFingerInput();
     this.fingerUnstable = false;
@@ -631,6 +764,7 @@ export class Controller {
       cameraId: null,
       words: [],
       scan: null,
+      ocrProgress: null,
     });
   }
 
@@ -660,6 +794,8 @@ export class Controller {
 
     this.scanBusy = true;
     try {
+      this.cancelLineRead(); // a new Scan stops any line being read aloud
+      this.lineSweep = createLineSweepState();
       unlockSpeech(); // the first Scan gesture also unlocks speechSynthesis
 
       const sourceMode = this.mode;
@@ -667,6 +803,9 @@ export class Controller {
       // scanned frame is the finger tracker's reference either way.
       const cameraInput = sourceMode === 'camera';
       const video = this.hosts?.video;
+      // Claim this scan's token before any await: a mode/input switch during
+      // the stillness check bumps scanToken and invalidates this scan.
+      const token = ++this.scanToken;
 
       // The scanned frame becomes the tracker's background. A hand or a
       // moving page in that frame would become invisible, so check first.
@@ -677,6 +816,7 @@ export class Controller {
           return;
         }
         const still = await checkViewStable(video);
+        if (token !== this.scanToken || this.mode !== sourceMode) return;
         if (!still.stable) {
           store.set({ error: VIEW_NOT_STILL_ERROR });
           this.publishScan('error');
@@ -684,9 +824,12 @@ export class Controller {
         }
       }
 
-      const token = ++this.scanToken;
       this.clearScanFlash();
-      store.set({ state: 'scanning', error: null });
+      // Keep a finger-tracking failure notice visible across scans.
+      store.set({
+        state: 'scanning',
+        error: sourceMode === 'camera' ? this.trackingError : null,
+      });
       this.publishScan('start');
       resetFingerReference();
       this.resetFingerInput();
@@ -706,6 +849,7 @@ export class Controller {
         // right before the frame is taken.
         if (cameraInput && video) {
           const still = await checkViewStable(video);
+          if (token !== this.scanToken || this.mode !== sourceMode) return;
           if (!still.stable) {
             throw new Error(
               'the view changed while scanning — keep your hand out of the frame and the page still',
@@ -722,6 +866,8 @@ export class Controller {
 
         this.pointing = createPointingState();
         this.overlay?.clearPointing(); // fresh words, fresh pointing
+        this.lastFrame = null; // no pointing frame survives a new word set
+        this.lineSweep = createLineSweepState();
         this.cancelDefine();
         this.resetFingerInput();
         if (sourceMode === 'camera') this.startScanFlash();
@@ -736,10 +882,12 @@ export class Controller {
         reference?.close();
         if (token !== this.scanToken) return;
         const message = err instanceof Error ? err.message : String(err);
+        this.lastFrame = null;
         store.set({
           state: 'live',
           words: [],
           scan: null,
+          ocrProgress: null,
           error: `Scan failed — ${message}. Hold the page flat under the camera and try again.`,
         });
         this.publishScan('error');
@@ -756,19 +904,28 @@ export class Controller {
     this.trackingStarted = true;
     try {
       await initFingerTracking();
-      // Camera may have stopped, switched to demo, or a newer start may have
-      // claimed the loop while the worker was loading.
-      if (token !== this.cameraToken || this.mode !== 'camera' || this.trackingLoop) return;
+      // Camera may have stopped or switched to demo while the worker was
+      // loading. If the camera is (still or again) the active source, start
+      // the loop on the one persistent video element even when this call was
+      // superseded by a newer camera start — the newer call returned early.
+      if (this.mode !== 'camera') {
+        this.trackingStarted = false;
+        return;
+      }
+      if (this.trackingLoop) return;
       const video = this.hosts?.video;
-      if (!video) return;
+      if (!video) {
+        this.trackingStarted = false;
+        return;
+      }
+      this.trackingError = null;
       this.trackingLoop = startFingerTrackingLoop(video, (sample) => this.onHandSample(sample));
     } catch (err) {
+      this.trackingStarted = false; // a later camera start may retry
       if (token !== this.cameraToken || this.mode !== 'camera') return;
       const message = err instanceof Error ? err.message : String(err);
-      this.trackingStarted = false; // a later camera start may retry
-      store.set({
-        error: `Finger tracking failed to start — pointing is disabled. ${message}`,
-      });
+      this.trackingError = `Finger tracking failed to start — pointing is disabled. ${message}`;
+      store.set({ error: this.trackingError });
     }
   }
 

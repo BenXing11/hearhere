@@ -22,6 +22,9 @@ export interface WordRecord {
   confidence: number;
   /** Full text of the line this word sits in (context for later stages). */
   lineText: string;
+  /** Identity of the OCR line this word sits on, unique within a scan, so
+   *  glide reading can tell two lines with identical text apart. */
+  lineId: number;
 }
 
 /** What the UI shows about the open camera. */

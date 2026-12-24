@@ -35,19 +35,25 @@ export function explainCacheKey(word: string, language: string): string {
   return `${language}:${word.trim().toLowerCase()}`;
 }
 
+const TIMEOUT_OUTCOME: ExplainOutcome = { status: 'timeout', text: '', cached: false, message: '' };
+const OFFLINE_OUTCOME: ExplainOutcome = { status: 'offline', text: '', cached: false, message: '' };
+
 export async function requestExplain(
   word: string,
   line: string,
   language: string,
-  options: { timeoutMs?: number; fetchFn?: FetchLike } = {},
+  options: { timeoutMs?: number; fetchFn?: FetchLike; signal?: AbortSignal } = {},
 ): Promise<ExplainOutcome> {
   const key = explainCacheKey(word, language);
   const hit = cache.get(key);
   if (hit !== undefined) return { status: 'ok', text: hit, cached: true, message: '' };
+  if (options.signal?.aborted) return { ...TIMEOUT_OUTCOME };
 
   const timeoutMs = options.timeoutMs ?? config.explain.timeoutMs;
   const fetchFn = options.fetchFn ?? ((url: string, init: RequestInit) => fetch(url, init));
   const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  options.signal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchFn('/api/explain', {
@@ -57,18 +63,28 @@ export async function requestExplain(
       signal: controller.signal,
     });
     if (!res.ok) {
-      return { status: 'server', text: '', cached: false, message: await errorCode(res) };
+      const message = await errorCode(res);
+      if (controller.signal.aborted) return { ...TIMEOUT_OUTCOME };
+      return { status: 'server', text: '', cached: false, message };
     }
-    const data = (await res.json()) as { text?: unknown };
-    const text = typeof data.text === 'string' ? data.text.trim() : '';
+    let data: { text?: unknown } | null;
+    try {
+      data = (await res.json()) as { text?: unknown } | null;
+    } catch {
+      if (controller.signal.aborted) return { ...TIMEOUT_OUTCOME };
+      // A 2xx that is not JSON is a server problem, not a network outage.
+      return { status: 'server', text: '', cached: false, message: 'bad-response' };
+    }
+    const text = typeof data?.text === 'string' ? data.text.trim() : '';
     if (!text) return { status: 'server', text: '', cached: false, message: 'empty-answer' };
     cache.set(key, text);
     return { status: 'ok', text, cached: false, message: '' };
-  } catch (err) {
-    if (controller.signal.aborted) return { status: 'timeout', text: '', cached: false, message: '' };
-    return { status: 'offline', text: '', cached: false, message: '' };
+  } catch {
+    if (controller.signal.aborted) return { ...TIMEOUT_OUTCOME };
+    return { ...OFFLINE_OUTCOME };
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onAbort);
   }
 }
 

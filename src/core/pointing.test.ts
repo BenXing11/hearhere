@@ -13,11 +13,11 @@ import type { FingertipSample, PointingFrame, WordRecord } from './types';
  * line 3 (bottom 150): epsilon [0,60]
  */
 const words: WordRecord[] = [
-  { text: 'alpha', box: { x: 0, y: 30, w: 60, h: 20 }, confidence: 90, lineText: 'alpha beta' },
-  { text: 'beta', box: { x: 70, y: 30, w: 60, h: 20 }, confidence: 90, lineText: 'alpha beta' },
-  { text: 'gamma', box: { x: 0, y: 80, w: 60, h: 20 }, confidence: 90, lineText: 'gamma delta' },
-  { text: 'delta', box: { x: 70, y: 80, w: 60, h: 20 }, confidence: 90, lineText: 'gamma delta' },
-  { text: 'epsilon', box: { x: 0, y: 130, w: 60, h: 20 }, confidence: 90, lineText: 'epsilon' },
+  { text: 'alpha', box: { x: 0, y: 30, w: 60, h: 20 }, confidence: 90, lineText: 'alpha beta', lineId: 0 },
+  { text: 'beta', box: { x: 70, y: 30, w: 60, h: 20 }, confidence: 90, lineText: 'alpha beta', lineId: 0 },
+  { text: 'gamma', box: { x: 0, y: 80, w: 60, h: 20 }, confidence: 90, lineText: 'gamma delta', lineId: 1 },
+  { text: 'delta', box: { x: 70, y: 80, w: 60, h: 20 }, confidence: 90, lineText: 'gamma delta', lineId: 1 },
+  { text: 'epsilon', box: { x: 0, y: 130, w: 60, h: 20 }, confidence: 90, lineText: 'epsilon', lineId: 2 },
 ];
 const ALPHA = 0;
 const GAMMA = 2;
@@ -386,6 +386,34 @@ describe('glide reading', () => {
     expect(eps).toBeTruthy();
     const acq = acquisition(frames, 4, gamma!.t);
     expect(eps!.t - acq!.t).toBeGreaterThanOrEqual(params.dwellMs);
+  });
+
+  it('treats two lines with identical text as different lines', () => {
+    const repeated: WordRecord[] = [
+      { text: 'name', box: { x: 0, y: 30, w: 60, h: 20 }, confidence: 90, lineText: 'name', lineId: 0 },
+      { text: 'name', box: { x: 0, y: 80, w: 60, h: 20 }, confidence: 90, lineText: 'name', lineId: 1 },
+    ];
+    let state = createPointingState();
+    const frames: { t: number; active: number | null }[] = [];
+    const commits: { t: number; index: number }[] = [];
+    // Rest on the first "name" (bottom 50, fingertip y=53), then drift down
+    // gently until the second "name" (bottom 100) becomes active.
+    const seq = [...path(0, 8, 30, 53, 0), ...path(297, 31, 30, 55, 0, 1.6)];
+    for (const s of seq) {
+      const out = advancePointing(state, s, repeated, FRAME, params);
+      state = out.state;
+      for (const ev of out.events) {
+        if (ev.type === 'commit') commits.push({ t: s.t, index: ev.index });
+      }
+      frames.push({ t: s.t, active: out.state.activeIndex });
+    }
+    const first = commits.find((c) => c.index === 0);
+    const second = commits.find((c) => c.index === 1);
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    const acq = acquisition(frames, 1, first!.t);
+    expect(acq).toBeTruthy();
+    expect(second!.t - acq!.t).toBeGreaterThanOrEqual(params.dwellMs);
   });
 
   it('disarms glide after a pause with no active word', () => {

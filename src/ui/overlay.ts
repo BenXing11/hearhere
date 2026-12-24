@@ -23,6 +23,8 @@ export class VideoOverlay {
   private scale = 1;
   private medianH = 0;
   private pointing: PointingFrame | null = null;
+  /** Swept line being read aloud: its line id and the word being spoken. */
+  private lineRead: { lineId: number; index: number | null } | null = null;
   /** Size of the content being fitted: the camera or the demo image. */
   private contentW = 0;
   private contentH = 0;
@@ -112,6 +114,10 @@ export class VideoOverlay {
     this.words = words;
     this.allBoxes = allBoxes;
     this.medianH = medianWordHeight(words);
+    const readLine = this.lineRead?.lineId;
+    if (readLine !== undefined && !words.some((word) => word.lineId === readLine)) {
+      this.lineRead = null;
+    }
     this.draw();
   }
 
@@ -121,9 +127,16 @@ export class VideoOverlay {
     this.draw();
   }
 
+  /** A swept line being read aloud; pass null lineId to clear it. */
+  renderLineRead(lineId: number | null, index: number | null): void {
+    this.lineRead = lineId === null ? null : { lineId, index };
+    this.draw();
+  }
+
   /** Drop the last fingertip/hover drawing when the input resets. */
   clearPointing(): void {
     this.pointing = null;
+    this.lineRead = null;
     this.draw();
   }
 
@@ -165,20 +178,40 @@ export class VideoOverlay {
     if (!w || !h) return;
     const lineWidth = Math.max(1, config.overlay.strokeWidthPx / this.scale);
     const p = this.pointing;
+    const lr = this.lineRead;
 
     // Word boxes: thin outline, thicker on hover, filled once committed.
     // Demo mode always draws every box. Prototype/camera mode draws all of
     // them briefly after a scan if allBoxes is set, then only the word the
-    // fingertip is on.
+    // fingertip is on. While a swept line is being read aloud, that line's
+    // words are outlined and the currently spoken word is filled. While the
+    // line reads, other boxes stay quiet (camera) or thin (demo).
     for (let i = 0; i < this.words.length; i++) {
+      const word = this.words[i];
+      const onReadLine = lr !== null && word.lineId === lr.lineId;
       if (
         !this.allBoxes &&
-        (!p || (i !== p.activeIndex && i !== p.committedIndex))
+        !onReadLine &&
+        (lr !== null || !p || (i !== p.activeIndex && i !== p.committedIndex))
       ) {
         continue;
       }
-      const box = this.words[i].box;
-      if (p && p.committedIndex === i) {
+      const box = word.box;
+      if (lr !== null && lr.index === i) {
+        this.ctx.fillStyle = 'rgba(46, 220, 254, 0.5)';
+        this.ctx.fillRect(box.x, box.y, box.w, box.h);
+        this.ctx.lineWidth = lineWidth * 1.5;
+        this.ctx.strokeStyle = 'rgba(46, 220, 254, 1)';
+        this.ctx.strokeRect(box.x, box.y, box.w, box.h);
+      } else if (onReadLine) {
+        this.ctx.lineWidth = lineWidth * 1.8;
+        this.ctx.strokeStyle = 'rgba(120, 235, 255, 1)';
+        this.ctx.strokeRect(box.x, box.y, box.w, box.h);
+      } else if (lr !== null) {
+        this.ctx.lineWidth = lineWidth;
+        this.ctx.strokeStyle = 'rgba(46, 220, 254, 0.95)';
+        this.ctx.strokeRect(box.x, box.y, box.w, box.h);
+      } else if (p && p.committedIndex === i) {
         this.ctx.fillStyle = 'rgba(46, 220, 254, 0.5)';
         this.ctx.fillRect(box.x, box.y, box.w, box.h);
         this.ctx.lineWidth = lineWidth * 1.5;
@@ -211,7 +244,7 @@ export class VideoOverlay {
     this.ctx.fillStyle = 'rgba(80, 220, 255, 0.9)';
     this.ctx.fill();
 
-    if (p.dwellProgress > 0) {
+    if (p.dwellProgress > 0 && this.lineRead === null) {
       const ringR = Math.max(this.medianH * config.overlay.dwellRingHeights, r * 2);
       this.ctx.beginPath();
       this.ctx.arc(fx, fy, ringR, -Math.PI / 2, -Math.PI / 2 + p.dwellProgress * Math.PI * 2);

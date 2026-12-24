@@ -16,15 +16,36 @@ import { createRateLimiter } from './rate-limit.mjs';
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = 'openai/gpt-oss-20b';
-const GROQ_TIMEOUT_MS = 15_000;
+/** Kept below the client's 12 s timeout so the server answers first. */
+const GROQ_TIMEOUT_MS = 10_000;
 /** Roomy on purpose so an answer is never cut off mid-sentence. */
 const MAX_COMPLETION_TOKENS = 1024;
 const WORD_MAX = 40;
 const LINE_MAX = 300;
 const RATE_WINDOW_MS = 60_000;
-const RATE_MAX = 20;
+/** Per client IP per minute. */
+const RATE_MAX = 10;
+/** Whole service per minute, matching Groq's free-tier 10 RPM for this model. */
+const RATE_GLOBAL_MAX = 10;
 
 const limiter = createRateLimiter({ windowMs: RATE_WINDOW_MS, max: RATE_MAX });
+const sharedLimiter = createRateLimiter({ windowMs: RATE_WINDOW_MS, max: RATE_GLOBAL_MAX });
+
+/** Upstream failure carrying the Groq status for route-level mapping. */
+class UpstreamError extends Error {
+  constructor(message, status, retryAfterSeconds = null) {
+    super(message);
+    this.name = 'UpstreamError';
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+function parseRetryAfter(value) {
+  if (!value) return null;
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null;
+}
 
 /** Per-language instructions for the model, indexed by shared language id. */
 const INSTRUCTIONS = {
@@ -74,7 +95,10 @@ async function askGroq(prompt) {
     });
     if (!res.ok) {
       // Status only — response bodies from upstream never reach our logs.
-      throw Object.assign(new Error('groq-status'), { status: res.status });
+      if (res.status === 429) {
+        throw new UpstreamError('groq-rate-limited', 429, parseRetryAfter(res.headers.get('retry-after')));
+      }
+      throw new UpstreamError('groq-status', res.status);
     }
     const data = await res.json();
     const text = String(data.choices?.[0]?.message?.content ?? '').trim();
@@ -86,16 +110,23 @@ async function askGroq(prompt) {
 }
 
 const app = express();
-app.set('trust proxy', true); // Render fronts the service; rate-limit by the real client IP
+// Render fronts the service with one proxy hop. Trusting only that hop makes
+// req.ip the address the proxy saw, so clients cannot spoof X-Forwarded-For
+// to bypass the rate limiter.
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '2kb' }));
 
+const sendRateLimited = (res, retryAfterMs) => {
+  res.set('Retry-After', Math.ceil(retryAfterMs / 1000));
+  return res.status(429).json({ error: 'rate-limited' });
+};
+
 app.post('/api/explain', async (req, res) => {
   const { allowed, retryAfterMs } = limiter.check(req.ip ?? 'unknown');
-  if (!allowed) {
-    res.set('Retry-After', Math.ceil(retryAfterMs / 1000));
-    return res.status(429).json({ error: 'rate-limited' });
-  }
+  if (!allowed) return sendRateLimited(res, retryAfterMs);
+  const shared = sharedLimiter.check('service');
+  if (!shared.allowed) return sendRateLimited(res, shared.retryAfterMs);
 
   const { word, line, language } = req.body ?? {};
   if (typeof word !== 'string' || !word.trim() || word.length > WORD_MAX) {
@@ -118,6 +149,10 @@ app.post('/api/explain', async (req, res) => {
     if (err instanceof Error && err.name === 'AbortError') {
       return res.status(504).json({ error: 'upstream-timeout' });
     }
+    if (err instanceof UpstreamError && err.status === 429) {
+      if (err.retryAfterSeconds !== null) res.set('Retry-After', String(err.retryAfterSeconds));
+      return res.status(429).json({ error: 'rate-limited' });
+    }
     console.error('explain failed:', err instanceof Error ? err.message : err);
     return res.status(502).json({ error: 'upstream' });
   }
@@ -130,6 +165,18 @@ app.use(express.static(distDir));
 // Languages for anyone who asks (also handy as a health probe).
 app.get('/api/languages', (_req, res) => {
   res.json({ languages });
+});
+
+// Malformed or oversized JSON bodies follow the same JSON error contract.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const type = typeof err?.type === 'string' ? err.type : '';
+  if (type === 'entity.too.large') return res.status(413).json({ error: 'too-large' });
+  if (type === 'entity.parse.failed' || err?.status === 400) {
+    return res.status(400).json({ error: 'bad-json' });
+  }
+  console.error('request failed:', err instanceof Error ? err.message : err);
+  return res.status(500).json({ error: 'server' });
 });
 
 app.listen(PORT, () => {

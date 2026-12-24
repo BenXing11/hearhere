@@ -28,6 +28,49 @@
   margin-bottom: 6px;
 }
 
+.explainCard .cardSyllables {
+  margin-top: 9px;
+  margin-bottom: 12px;
+}
+
+.explainCard .cardSyllablesLabel {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.7px;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.explainCard .cardSyllablesRow {
+  display: block;
+  color: #f4f9ff;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+
+.explainCard .cardSyllableDot {
+  margin: 0 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.explainCard .cardSyllableSr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .explainCard .cardText {
   color: var(--text);
 }

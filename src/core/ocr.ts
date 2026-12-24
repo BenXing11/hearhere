@@ -99,6 +99,7 @@ interface KeptWord {
   confidence: number;
   box: Box;
   lineText: string;
+  lineId: number;
 }
 
 /** One orientation pass: its words and how well the read went. */
@@ -124,9 +125,11 @@ async function readAt(quarterTurns: number): Promise<OrientationRun> {
   // misreads the page as flipped garbage and drags the mean down.
   let confSum = 0;
   let confCount = 0;
+  let lineId = 0;
   for (const block of data.blocks ?? []) {
     for (const paragraph of block.paragraphs ?? []) {
       for (const line of paragraph.lines ?? []) {
+        const thisLine = lineId++;
         const lineText = line.text.trim();
         for (const raw of line.words ?? []) {
           const text = raw.text.trim();
@@ -150,6 +153,7 @@ async function readAt(quarterTurns: number): Promise<OrientationRun> {
             confidence: raw.confidence,
             box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
             lineText,
+            lineId: thisLine,
           });
         }
       }
@@ -223,6 +227,7 @@ export async function scanFrame(source: HTMLVideoElement | HTMLImageElement): Pr
     text: word.text,
     confidence: word.confidence,
     lineText: word.lineText,
+    lineId: word.lineId,
     box: sourceBoxFromRotated(word.box, vw, vh, win.quarterTurns),
   }));
 

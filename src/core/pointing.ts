@@ -64,8 +64,8 @@ export interface PointingState {
   stillTrail: FingertipSample[];
   /** A definition has already been requested for this engagement. */
   defineFired: boolean;
-  /** Line text of the word that armed glide reading, or null when off. */
-  glideLine: string | null;
+  /** Line id (OCR line) of the word that armed glide reading, or null when off. */
+  glideLine: number | null;
   /** When the fingertip last had no active word while glide was armed. */
   glideGapSince: number | null;
 }
@@ -200,7 +200,7 @@ export function advancePointing(
         glideLine = null;
         glideGapSince = null;
       }
-    } else if (activeWord.lineText !== glideLine) {
+    } else if (activeWord.lineId !== glideLine) {
       glideLine = null;
       glideGapSince = null;
     } else {
@@ -245,7 +245,7 @@ export function advancePointing(
     stillTrail = [sample];
   } else if (dwellStart !== null) {
     const glideOn =
-      glideLine !== null && activeWord !== null && activeWord.lineText === glideLine;
+      glideLine !== null && activeWord !== null && activeWord.lineId === glideLine;
     const neededDwell = glideOn ? params.glideDwellMs : params.dwellMs;
     dwellProgress = Math.min(1, (sample.t - dwellStart) / neededDwell);
     if (dwellProgress >= 1) {
@@ -253,7 +253,7 @@ export function advancePointing(
       committedIndex = activeIndex;
       dwellStart = null;
       // This word now anchors glide reading for the rest of its line.
-      glideLine = activeWord?.lineText ?? null;
+      glideLine = activeWord?.lineId ?? null;
       glideGapSince = null;
     }
   }

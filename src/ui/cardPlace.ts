@@ -14,6 +14,8 @@ export interface CardModel {
   languageLabel: string;
   /** Explanation text for 'ok'. */
   text: string;
+  /** Syllable split for difficult words, in reading order; empty otherwise. */
+  syllables: string[];
   /** Detail code for 'server' (e.g. 'not-configured', 'rate-limited'). */
   code: string;
   /** Whether the explanation was also spoken aloud. */
@@ -36,7 +38,7 @@ const GAP = 10;
  * answer measures ~210 px); reserving too little clips it at the frame's
  * bottom edge.
  */
-const EST_HEIGHT = 240;
+const EST_HEIGHT = 280;
 
 /**
  * Inline styles placing the card: below the word's line when there is

@@ -73,6 +73,31 @@ describe('requestExplain', () => {
     expect(outcome.message).toBe('empty-answer');
   });
 
+  it('reports a non-JSON success body as a server problem, not offline', async () => {
+    const outcome = await requestExplain('bird', 'line', 'simple', {
+      fetchFn: () =>
+        Promise.resolve(new Response('<html>ok</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })),
+    });
+    expect(outcome.status).toBe('server');
+    expect(outcome.message).toBe('bad-response');
+  });
+
+  it('stops waiting when the caller aborts the request', async () => {
+    const controller = new AbortController();
+    const pending = requestExplain('bird', 'line', 'simple', {
+      fetchFn: hangingFetch(),
+      signal: controller.signal,
+    });
+    controller.abort();
+    const outcome = await pending;
+    expect(outcome.status).toBe('timeout');
+    // Nothing was cached from the cancelled call.
+    const next = await requestExplain('bird', 'line', 'simple', {
+      fetchFn: () => Promise.resolve(json(200, { text: 'answer' })),
+    });
+    expect(next.cached).toBe(false);
+  });
+
   it('times out and does not cache the failure', async () => {
     const outcome = await requestExplain('bird', 'line', 'simple', {
       timeoutMs: 30,

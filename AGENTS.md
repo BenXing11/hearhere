@@ -7,8 +7,9 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 ## Stack
 - Vite + React + TypeScript (React owns the shell only; no other framework,
   no component library, plain CSS per component — tokens in src/ui/tokens.css)
-- Tesseract.js (latest), English only
-- MediaPipe Hand Landmarker (@mediapipe/tasks-vision), not the legacy Hands package
+- Tesseract.js (latest), English only, loaded lazily on the first Scan
+- Finger-only tracking: a dedicated Web Worker compares each camera frame
+  with the scanned page reference (no ML model or MediaPipe dependency)
 - Web speechSynthesis
 - Supplied reactbits UI components (FaultyTerminal, WarpText, FoldText,
   ShinyText, BlurText, GlideSelect, SpecularButton, Lanyard, Magnet,
@@ -26,25 +27,25 @@ definition or a translation. For low-vision, dyslexic and second-language reader
 - No debug panel or debug toggle: the shell exposes scan, camera/demo, mouse
   and language controls only.
 - Capture once, then point. No continuous OCR.
-- src/core (camera, ocr, orientation, tracking, pointing, speech, explain,
-  state) holds all logic and stays framework-free: it must not import React
-  or anything from src/ui.
+- src/core (camera, ocr, orientation, finger tracking, pointing, line sweep,
+  syllables, speech, explain, state) holds all logic and stays framework-free:
+  it must not import React or anything from src/ui.
 - One typed state store: idle, live, scanning, ready, hovering, committing,
   speaking, defining, error. React reads it with useSyncExternalStore.
 - src/ui/controller.ts is the bridge: it owns all app logic and platform
-  resources (camera stream, OCR worker, hand tracking, pointing machine,
+  resources (camera stream, OCR worker, finger tracking, pointing machine,
   speech, definitions, demo mode) and imports no React. Components render
   the store and call controller actions — no logic inside components.
 - All coordinates are in camera-image pixels. Never mirror the video.
-- Hand tracking runs in a dedicated Web Worker (src/core/tracking.worker.ts):
-  MediaPipe WASM/model loading and per-frame inference stay off the main
-  thread, on MediaPipe's CPU (WASM/XNNPACK) delegate. Do not switch it back
-  to the GPU delegate: its lazy graph/shader compile on the first inference
-  stalls the compositor for seconds after camera permission, showing up as
-  stutters. The main thread posts one downscaled ImageBitmap per new video
-  frame (at most one in flight; frames are dropped while the worker is busy)
-  and maps the fingertip back to camera-image pixels. It starts lazily on the
-  first camera open and is terminated on detach.
+- Finger tracking runs in a dedicated Web Worker (src/core/finger.worker.ts,
+  driven by src/core/fingerTracking.ts): the scanned page (downscaled to
+  480 px wide) is kept as the reference, and anything that differs from it is
+  the hand; per-frame pixel work stays off the main thread. The main thread
+  posts one downscaled ImageBitmap per new video frame (at most one in flight;
+  frames are dropped while the worker is busy) and the worker maps the
+  fingertip back to camera-image pixels. It starts lazily on the first camera
+  open and is terminated on detach. Because the scanned frame is the
+  reference, a moved page or lighting change is reported as unstable.
 - The definition card resets the tagline's nowrap so explanations wrap inside
   the card (overflow-wrap: anywhere) instead of overflowing on one line.
 - Scans try quarter-turn orientations (sideways camera mounts read as flipped
@@ -69,8 +70,9 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   language picker, status messages, definition card (event-driven, not per-frame).
 - Never remount the video element or overlay canvas; the stage mounts once
   and only attribute toggles are allowed on it.
-- Camera stream, MediaPipe and Tesseract initialise once; the controller
-  cleans them up on detach (streams stopped, loop stopped, listeners off).
+- Camera stream and the finger tracker start on first camera open; Tesseract
+  starts on the first Scan. The controller stops streams, loops and listeners
+  on detach.
 - No StrictMode: double-mounting remounts the stage DOM and tears down
   the singleton camera/ML/OCR stack for no benefit — the per-frame path
   never passes through React. controller attach/detach stay idempotent
@@ -97,7 +99,25 @@ definition or a translation. For low-vision, dyslexic and second-language reader
   is spoken only when a voice for that language exists — otherwise text
   only. The request cancels when the hand leaves or the word changes;
   results are cached per language and word.
+- Syllable breakdown: for difficult words (3+ syllables, or 2 syllables and
+  8+ letters) the explanation card shows a local syllable split (e.g.
+  but · ter · flies) above the definition or status in every card phase
+  (loading, ok, error), visual only and never spoken. Splitting is pure core
+  logic (src/core/syllables.ts): English spelling rules plus a small exception
+  table; the card also carries a screen-reader-only "Syllables: …" line.
+  Thresholds live in config.syllables.
 - Hand leaves: clear highlight, let the current word finish, cancel pending requests.
+- Line read: a steady left-to-right sweep underneath one line reads the whole
+  line aloud from its first word to its last. It must cover at least
+  max(2 median word heights, half the line's width) within ~1.8 s while
+  staying in the band just below the line (~0.8 median heights max vertical
+  drift); leftward sweeps and reversals never trigger. Each word on the line
+  is outlined and the word being spoken is filled. Lifting the hand lets the
+  line finish; another qualifying sweep on a different line replaces it; a
+  new Scan, mode switch or detach stops it. While a line is being read,
+  single-word commits and definitions are suppressed and any explanation card
+  is cleared; when it finishes, pointing restarts fresh. A line that fired
+  re-arms only after leaving its band for ~0.35 s or on hand loss.
 - In camera mode the fingertip always drives pointing, whatever the Mouse
   toggle says. With Mouse on, the mouse is a fallback fingertip only while no
   finger is present; mouse movement is ignored while a fingertip is visible.
