@@ -177,7 +177,7 @@ interface Press {
 
 const CARD_SIZES: Record<string, [number, number]> = {
   portrait: [1.9, 2.37],
-  landscape: [2.37, 1.5]
+  landscape: [2.37, 1.9]
 };
 // Anchor x as a fraction of the canvas width. Right sits at 0.72 so the wider
 // rest card stays inside the canvas edge at narrow widths while the full-width
