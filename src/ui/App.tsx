@@ -10,7 +10,7 @@ import WarpText from './WarpText';
 import { controller, store } from './controller';
 import './App.css';
 
-/* Lanyard sizing. The badge keeps its ~190:237 portrait ratio (set in
+/* Lanyard sizing. The badge keeps its ~237:150 landscape ratio (set in
    Lanyard.tsx) and hangs in the strip above/right of the panel, stopping a
    few pixels above the bottom of the panel's heading line (DEMO / PROTOTYPE)
    so it stays clear of the instruction text and controls. Height = the room
@@ -28,6 +28,9 @@ const LANYARD_MIN_CARD_H = 140;
 // rope drop from strapLength, so the card top stays on the same line and the
 // bottom edge rises by this much.
 const LANYARD_CARD_SHRINK = 6;
+// Overall badge scale: paired with the shorter 237:150 landscape card ratio,
+// this keeps the card's width about where it was while trimming its height.
+const LANYARD_CARD_SCALE = 0.695;
 // The "Built for" button greets the visitor in the lanyard's place. On click
 // it fades away gently, and this long after the click (ms) the lanyard starts
 // its drop from above the page edge. After 11 s without any interaction the
@@ -185,10 +188,12 @@ export function App() {
       const restTop = slot.getBoundingClientRect().top + LANYARD_ROPE_DROP * height;
       const headingBottom = heading.getBoundingClientRect().bottom;
       const cardH =
-        Math.min(
+        (Math.min(
           LANYARD_MAX_CARD_H,
           Math.max(LANYARD_MIN_CARD_H, headingBottom - restTop)
-        ) - LANYARD_CARD_SHRINK;
+        ) -
+          LANYARD_CARD_SHRINK) *
+        LANYARD_CARD_SCALE;
       const next = Math.min(0.9, Math.max(0.15, cardH / height));
       setLanyardSize(prev => (Math.abs(prev - next) < 0.0005 ? prev : next));
     };
@@ -293,10 +298,10 @@ export function App() {
             size is solved in the effect above so the card hangs with its
             bottom level with the DEMO/PROTOTYPE heading at every width;
             strapLength 0.4 leaves a stretch of rope visible above the clamp.
-            The mono hackathon card is the front, and the portrait is the back;
-            /lanyard-back-color.png stays available for a one-line swap.
-            Until "Built for" is clicked the lanyard is hidden and that button
-            sits in its place. */}
+            The landscape AccessED Hacks badge is the front, and the landscape
+            portrait is the back; the original portrait-format artwork stays
+            alongside it. Until "Built for" is clicked the lanyard is hidden
+            and that button sits in its place. */}
         <div
           className="lanyard-slot"
           ref={slotRef}
@@ -337,8 +342,9 @@ export function App() {
             </div>
           )}
           <Lanyard
-            frontImage="/lanyard-back-mono.png"
-            backImage="/lanyard-front.png"
+            frontImage="/lanyard-accessed-landscape.png"
+            backImage="/lanyard-portrait-landscape.png"
+            orientation="landscape"
             size={lanyardSize}
             anchor="right"
             strapLength={LANYARD_STRAP_LENGTH}
